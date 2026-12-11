@@ -1,4 +1,4 @@
-# lagk3u optimizer - main window
+﻿# lagk3u optimizer - main window
 # Run through "lagk3u optimizer.cmd" (asks for administrator rights).
 param(
     [string]$SelfTest,          # dev: save a PNG of the window to this path and exit
@@ -1697,7 +1697,7 @@ $win.Add_ContentRendered({
 
     if ($SelfTest) {
         $st = New-Object System.Windows.Threading.DispatcherTimer
-        $st.Interval = [TimeSpan]::FromSeconds($(if ($SelfTestAt -gt 0) { $SelfTestAt } else { 2 }))
+        $st.Interval = [TimeSpan]::FromSeconds($(if ($SelfTestAt -gt 0) { $SelfTestAt } elseif ($env:L3_SHOT_WAIT) { [double]$env:L3_SHOT_WAIT } else { 2 }))   # dev: L3_SHOT_WAIT = wait longer before the capture
         $st.Add_Tick({
             param($s, $e)
             $s.Stop()
