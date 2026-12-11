@@ -27,8 +27,9 @@ function Get-L3LatestRelease([string]$SrcRoot, [string]$Current) {
     }
 }
 
-# Downloads, verifies (SHA-256 published next to the zip) and installs a release over $AppRoot.
-function Install-L3Update([pscustomobject]$Release, [string]$AppRoot) {
+# Step 1 (while the app runs): download, verify (SHA-256 published next to the zip), extract.
+# Returns the folder with the new program. Nothing of the installed copy is changed yet.
+function Get-L3UpdatePackage([pscustomobject]$Release) {
     if (-not $Release.ZipUrl -or $Release.ZipUrl -notmatch '^https://(github\.com|objects\.githubusercontent\.com)/') { throw 'release has no GitHub zip' }
     $tmp = Join-Path $env:TEMP "lagk3u-update-$($Release.Version)"
     Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue
@@ -46,16 +47,33 @@ function Install-L3Update([pscustomobject]$Release, [string]$AppRoot) {
     Expand-Archive -LiteralPath $zip -DestinationPath (Join-Path $tmp 'x') -Force
     $new = Get-ChildItem (Join-Path $tmp 'x') -Recurse -Filter 'lagk3u.ps1' | Where-Object { $_.Directory.Name -eq 'src' } | Select-Object -First 1
     if (-not $new) { throw 'the release zip does not contain src\lagk3u.ps1 - nothing was changed' }
-    $pkgRoot = $new.Directory.Parent.FullName
-    # replace the program files (src + launcher + readme); dev\ and user data are never touched
-    # copy over the old files (no delete first: a file in use can never leave the program half-removed)
-    $srcDst = Join-Path $AppRoot 'src'
-    New-Item -ItemType Directory -Force -Path $srcDst | Out-Null
-    Copy-Item (Join-Path (Join-Path $pkgRoot 'src') '*') $srcDst -Recurse -Force
-    foreach ($f in 'lagk3u optimizer.cmd', 'README.txt', 'README.md', 'LICENSE') {
-        $p = Join-Path $pkgRoot $f
-        if (Test-Path $p) { Copy-Item $p $AppRoot -Force }
-    }
-    Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue
-    $Release.Version
+    $new.Directory.Parent.FullName
+}
+
+# Step 2: a small helper waits until this app has closed (its files are free then),
+# copies the new files over the old ones, and starts lagk3u again. Log: C:\ProgramData\lagk3u\update.log
+function Start-L3UpdateApply([string]$PkgRoot, [string]$AppRoot, [int]$AppPid) {
+    $helper = Join-Path (Split-Path $PkgRoot) 'apply-update.ps1'
+    @'
+param([string]$Pkg, [string]$App, [int]$AppPid)
+$log = Join-Path $env:ProgramData 'lagk3u\update.log'
+function Out-Log([string]$m) { Add-Content -Path $log -Value "$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')  $m" -Encoding UTF8 }
+try { Wait-Process -Id $AppPid -Timeout 60 -ErrorAction Stop } catch {}
+$ok = $false
+for ($i = 1; $i -le 20 -and -not $ok; $i++) {
+    try {
+        Copy-Item (Join-Path $Pkg 'src\*') (Join-Path $App 'src') -Recurse -Force -ErrorAction Stop
+        foreach ($f in 'lagk3u optimizer.cmd', 'README.txt', 'README.md', 'LICENSE') {
+            $p = Join-Path $Pkg $f
+            if (Test-Path $p) { Copy-Item $p $App -Force -ErrorAction Stop }
+        }
+        $ok = $true
+    } catch { Out-Log "try $i : $($_.Exception.Message)"; Start-Sleep -Seconds 1 }
+}
+Out-Log $(if ($ok) { "update installed in $App" } else { "update FAILED: files stayed in use" })
+Start-Process -FilePath (Join-Path $App 'lagk3u optimizer.cmd')
+if ($ok) { Remove-Item (Split-Path $Pkg -Parent | Split-Path -Parent) -Recurse -Force -ErrorAction SilentlyContinue }
+'@ | Set-Content -Path $helper -Encoding UTF8
+    Start-Process -FilePath 'powershell.exe' -WindowStyle Hidden -ArgumentList @(
+        '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$helper`"", '-Pkg', "`"$PkgRoot`"", '-App', "`"$AppRoot`"", '-AppPid', $AppPid)
 }

@@ -384,6 +384,10 @@
   [
    "^Update failed: (.*)$",
    "Το update απέτυχε: $1"
+  ],
+  [
+   "^  v([\\d.]+) downloaded and checked\\. lagk3u closes, updates and opens again\\.\\.\\.$",
+   "  η v$1 κατέβηκε και ελέγχθηκε. Το lagk3u κλείνει, ενημερώνεται και ξανανοίγει..."
   ]
  ]
 }

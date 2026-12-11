@@ -549,11 +549,12 @@ function Start-L3UpdateCheck([bool]$Quiet) {
         if ([System.Windows.MessageBox]::Show($msg, 'lagk3u optimizer', 'YesNo', 'Question') -ne 'Yes') { return }
         Write-L3Log "> updating to v$($rel.Version)..."
         $script:PendingRelease = $rel
-        Start-L3Async 'param($r, $rel) . (Join-Path $r "core\Update.ps1"); Install-L3Update $rel (Split-Path $r)' @($Root, $rel) {
+        Start-L3Async 'param($r, $rel) . (Join-Path $r "core\Update.ps1"); Get-L3UpdatePackage $rel' @($Root, $rel) {
             param($res2, $err2)
-            if ($err2) { Write-L3Log "  update failed: $err2"; [System.Windows.MessageBox]::Show("Update failed: $err2", 'lagk3u optimizer') | Out-Null; return }
-            Write-L3Log "  updated to v$(@($res2)[0]). Restarting lagk3u..."
-            Start-Process (Join-Path (Split-Path $Root) 'lagk3u optimizer.cmd')
+            $pkg = [string](@($res2)[-1])
+            if ($err2 -or -not $pkg) { Write-L3Log "  update failed: $err2"; [System.Windows.MessageBox]::Show((T "Update failed: $err2"), 'lagk3u optimizer') | Out-Null; return }
+            Write-L3Log "  v$($script:PendingRelease.Version) downloaded and checked. lagk3u closes, updates and opens again..."
+            Start-L3UpdateApply $pkg (Split-Path $Root) $PID
             $win.Close()
         }
     }
