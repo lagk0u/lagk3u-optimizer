@@ -36,7 +36,10 @@ function Install-L3Update([pscustomobject]$Release, [string]$AppRoot) {
     $zip = Join-Path $tmp 'update.zip'
     Invoke-WebRequest -UseBasicParsing -Uri $Release.ZipUrl -OutFile $zip -TimeoutSec 120 -Headers @{ 'User-Agent' = 'lagk3u-optimizer' }
     if ($Release.Sha256Url) {
-        $want = ((Invoke-WebRequest -UseBasicParsing -Uri $Release.Sha256Url -TimeoutSec 30 -Headers @{ 'User-Agent' = 'lagk3u-optimizer' }).Content -split '\s+')[0].Trim().ToLower()
+        # GitHub serves the .sha256 as binary, so save it and read it as text
+        $shaFile = Join-Path $tmp 'update.sha256'
+        Invoke-WebRequest -UseBasicParsing -Uri $Release.Sha256Url -OutFile $shaFile -TimeoutSec 30 -Headers @{ 'User-Agent' = 'lagk3u-optimizer' }
+        $want = ((Get-Content $shaFile -Raw).Trim() -split '\s+')[0].ToLower()
         $have = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
         if ($want -ne $have) { throw "download damaged (SHA-256 mismatch) - nothing was changed" }
     }
