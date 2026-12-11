@@ -1,0 +1,239 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="lagk3u optimizer" Width="1180" Height="740"
+        WindowStyle="None" ResizeMode="CanMinimize" WindowStartupLocation="CenterScreen"
+        Background="Black" FontFamily="Consolas" Foreground="#B8FFC8"
+        UseLayoutRounding="True" SnapsToDevicePixels="True">
+
+  <Window.Resources>
+    <SolidColorBrush x:Key="Green" Color="#00FF41"/>
+    <SolidColorBrush x:Key="Dim" Color="#00A82B"/>
+    <SolidColorBrush x:Key="Line" Color="#3300FF41"/>
+
+    <Style x:Key="L3Btn" TargetType="Button">
+      <Setter Property="Foreground" Value="#00FF41"/>
+      <Setter Property="Background" Value="#14000000"/>
+      <Setter Property="BorderBrush" Value="#00FF41"/>
+      <Setter Property="FontFamily" Value="Consolas"/>
+      <Setter Property="FontSize" Value="13"/>
+      <Setter Property="Padding" Value="14,8"/>
+      <Setter Property="Margin" Value="0,0,10,0"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                    BorderThickness="1" CornerRadius="3" Padding="{TemplateBinding Padding}">
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="Bd" Property="Background" Value="#3300FF41"/>
+              </Trigger>
+              <Trigger Property="IsEnabled" Value="False">
+                <Setter TargetName="Bd" Property="Opacity" Value="0.35"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <Style x:Key="NavBtn" TargetType="Button">
+      <Setter Property="Foreground" Value="#B8FFC8"/>
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="FontFamily" Value="Consolas"/>
+      <Setter Property="FontSize" Value="14"/>
+      <Setter Property="HorizontalContentAlignment" Value="Left"/>
+      <Setter Property="Padding" Value="18,7"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="Bd" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
+              <ContentPresenter HorizontalAlignment="Left" VerticalAlignment="Center"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="Bd" Property="Background" Value="#2200FF41"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <Style x:Key="TitleBtn" TargetType="Button" BasedOn="{StaticResource L3Btn}">
+      <Setter Property="Padding" Value="10,2"/>
+      <Setter Property="Margin" Value="6,0,0,0"/>
+      <Setter Property="BorderBrush" Value="#3300FF41"/>
+    </Style>
+
+    <Style x:Key="L3Switch" TargetType="CheckBox">
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="CheckBox">
+            <Grid Width="56" Height="26" Background="Transparent">
+              <Border x:Name="Track" CornerRadius="13" Background="#33FF3B3B" BorderBrush="#FF3B3B" BorderThickness="1"/>
+              <Ellipse x:Name="Knob" Width="18" Height="18" Fill="#FF3B3B" HorizontalAlignment="Left" Margin="4,0,0,0"/>
+            </Grid>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsChecked" Value="True">
+                <Setter TargetName="Track" Property="Background" Value="#3300FF41"/>
+                <Setter TargetName="Track" Property="BorderBrush" Value="#00FF41"/>
+                <Setter TargetName="Knob" Property="Fill" Value="#00FF41"/>
+                <Setter TargetName="Knob" Property="HorizontalAlignment" Value="Right"/>
+                <Setter TargetName="Knob" Property="Margin" Value="0,0,4,0"/>
+              </Trigger>
+              <Trigger Property="IsEnabled" Value="False">
+                <Setter Property="Opacity" Value="0.4"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <Style TargetType="ScrollBar">
+      <Setter Property="Width" Value="6"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="ScrollBar">
+            <Track x:Name="PART_Track" IsDirectionReversed="True">
+              <Track.Thumb>
+                <Thumb>
+                  <Thumb.Template>
+                    <ControlTemplate TargetType="Thumb">
+                      <Border Background="#6600FF41" CornerRadius="3"/>
+                    </ControlTemplate>
+                  </Thumb.Template>
+                </Thumb>
+              </Track.Thumb>
+            </Track>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+  </Window.Resources>
+
+  <Grid x:Name="RootGrid" Background="Black">
+    <!-- matrix rain layer -->
+    <Canvas x:Name="Rain" ClipToBounds="True" Opacity="0.42" IsHitTestVisible="False"/>
+
+    <!-- main UI -->
+    <Grid x:Name="MainUI" Opacity="0" RenderTransformOrigin="0.5,0.5">
+      <Grid.RenderTransform>
+        <ScaleTransform x:Name="MainScale" ScaleX="0.97" ScaleY="0.97"/>
+      </Grid.RenderTransform>
+      <Grid.RowDefinitions>
+        <RowDefinition Height="58"/>
+        <RowDefinition Height="*"/>
+        <RowDefinition x:Name="LogRow" Height="132"/>
+      </Grid.RowDefinitions>
+
+      <!-- header -->
+      <Border x:Name="Header" Grid.Row="0" Background="#E6000000" BorderBrush="#5500FF41" BorderThickness="0,0,0,1">
+        <DockPanel Margin="18,0,12,0" LastChildFill="False">
+          <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
+            <Border Width="30" Height="30" CornerRadius="7" Background="#00FF41" Margin="0,0,12,0">
+              <Border.Effect><DropShadowEffect Color="#00FF41" BlurRadius="16" ShadowDepth="0" Opacity="0.9"/></Border.Effect>
+              <TextBlock Text="L3" Foreground="Black" FontWeight="Bold" FontSize="14" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Border>
+            <TextBlock Text="LAGK3U" Foreground="#00FF41" FontSize="22" FontWeight="Bold" VerticalAlignment="Center">
+              <TextBlock.Effect><DropShadowEffect Color="#00FF41" BlurRadius="12" ShadowDepth="0" Opacity="0.8"/></TextBlock.Effect>
+            </TextBlock>
+            <TextBlock Text="_OPTIMIZER" Foreground="#B8FFC8" FontSize="22" VerticalAlignment="Center"/>
+            <TextBlock x:Name="VersionText" Foreground="#00A82B" FontSize="12" Margin="12,6,0,0" VerticalAlignment="Center"/>
+            <TextBlock x:Name="AdminBadge" FontSize="12" Margin="16,6,0,0" VerticalAlignment="Center"/>
+          </StackPanel>
+          <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+            <Button x:Name="BtnLang" Style="{StaticResource TitleBtn}" Content="ΕΛΛΗΝΙΚΑ"/>
+            <Button x:Name="BtnMode" Style="{StaticResource TitleBtn}" Content="ADVANCED  &gt;"/>
+            <Button x:Name="BtnShare" Style="{StaticResource TitleBtn}" Content="SHARE (zip for a friend)"/>
+            <Button x:Name="BtnRain" Style="{StaticResource TitleBtn}" Content="RAIN: ON"/>
+            <Button x:Name="BtnMin" Style="{StaticResource TitleBtn}" Content="_"/>
+            <Button x:Name="BtnClose" Style="{StaticResource TitleBtn}" Content="X"/>
+          </StackPanel>
+        </DockPanel>
+      </Border>
+
+      <!-- body -->
+      <Grid Grid.Row="1">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition x:Name="SideCol" Width="210"/>
+          <ColumnDefinition Width="*"/>
+        </Grid.ColumnDefinitions>
+        <Border Grid.Column="0" Background="#D9000000" BorderBrush="#3300FF41" BorderThickness="0,0,1,0">
+          <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <StackPanel x:Name="Nav" Margin="0,10,0,10"/>
+          </ScrollViewer>
+        </Border>
+        <Border Grid.Column="1" Background="#B8000000" Margin="14,14,14,8" BorderBrush="#2200FF41" BorderThickness="1" CornerRadius="4">
+          <Grid Margin="20,16,8,12">
+            <Grid.RowDefinitions>
+              <RowDefinition Height="Auto"/>
+              <RowDefinition Height="Auto"/>
+              <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+            <TextBlock x:Name="PageTitle" Grid.Row="0" Foreground="#00FF41" FontSize="20" FontWeight="Bold">
+              <TextBlock.Effect><DropShadowEffect Color="#00FF41" BlurRadius="10" ShadowDepth="0" Opacity="0.6"/></TextBlock.Effect>
+            </TextBlock>
+            <TextBlock x:Name="PageSub" Grid.Row="1" Foreground="#7FBF8F" FontSize="12.5" TextWrapping="Wrap" Margin="0,4,12,12"/>
+            <ScrollViewer x:Name="PageScroll" Grid.Row="2" VerticalScrollBarVisibility="Auto">
+              <StackPanel x:Name="Page" Margin="0,0,12,0"/>
+            </ScrollViewer>
+          </Grid>
+        </Border>
+      </Grid>
+
+      <!-- log console -->
+      <Border Grid.Row="2" Background="#E6000000" BorderBrush="#5500FF41" BorderThickness="0,1,0,0">
+        <DockPanel>
+          <TextBlock DockPanel.Dock="Top" Text="// LOG" Foreground="#00A82B" FontSize="11" Margin="16,6,0,0"/>
+          <TextBox x:Name="LogBox" IsReadOnly="True" Background="Transparent" Foreground="#00D836" BorderThickness="0"
+                   FontFamily="Consolas" FontSize="12" Margin="12,2,12,6" TextWrapping="Wrap"
+                   VerticalScrollBarVisibility="Auto"/>
+        </DockPanel>
+      </Border>
+    </Grid>
+
+    <!-- intro overlay -->
+    <Grid x:Name="Intro" Background="Black" IsHitTestVisible="True">
+      <Ellipse x:Name="IntroGlow" Width="420" Height="420" Opacity="0" RenderTransformOrigin="0.5,0.5">
+        <Ellipse.Fill>
+          <RadialGradientBrush>
+            <GradientStop Color="#9900FF41" Offset="0"/>
+            <GradientStop Color="#3300FF41" Offset="0.35"/>
+            <GradientStop Color="#0000FF41" Offset="1"/>
+          </RadialGradientBrush>
+        </Ellipse.Fill>
+        <Ellipse.RenderTransform><ScaleTransform x:Name="GlowScale" ScaleX="0.4" ScaleY="0.4"/></Ellipse.RenderTransform>
+      </Ellipse>
+
+      <!-- outer grid moves (rise), inner border scales: one plain transform each -->
+      <Grid x:Name="IntroIconMove" Width="56" Height="56">
+        <Grid.RenderTransform><TranslateTransform x:Name="IconMove" Y="300"/></Grid.RenderTransform>
+        <Border x:Name="IntroIcon" CornerRadius="13" Background="#00FF41" Opacity="0" RenderTransformOrigin="0.5,0.5">
+          <Border.Effect><DropShadowEffect Color="#00FF41" BlurRadius="30" ShadowDepth="0" Opacity="1"/></Border.Effect>
+          <Border.RenderTransform><ScaleTransform x:Name="IconScale" ScaleX="0.5" ScaleY="0.5"/></Border.RenderTransform>
+          <TextBlock Text="L3" Foreground="Black" FontWeight="Bold" FontSize="24" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+        </Border>
+      </Grid>
+
+      <StackPanel x:Name="IntroWord" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center"
+                  Opacity="0" RenderTransformOrigin="0.5,0.5">
+        <StackPanel.RenderTransform><ScaleTransform x:Name="WordScale" ScaleX="1.15" ScaleY="1.15"/></StackPanel.RenderTransform>
+        <Border Width="52" Height="52" CornerRadius="12" Background="#00FF41" Margin="0,0,16,0">
+          <Border.Effect><DropShadowEffect Color="#00FF41" BlurRadius="22" ShadowDepth="0" Opacity="0.9"/></Border.Effect>
+          <TextBlock Text="L3" Foreground="Black" FontWeight="Bold" FontSize="22" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+        </Border>
+        <TextBlock x:Name="IntroText" Text="LAGK3U" Foreground="White" FontSize="54" FontWeight="Bold" VerticalAlignment="Center">
+          <TextBlock.Effect><DropShadowEffect Color="#00FF41" BlurRadius="18" ShadowDepth="0" Opacity="0.7"/></TextBlock.Effect>
+        </TextBlock>
+      </StackPanel>
+
+      <Rectangle x:Name="IntroFlash" Fill="#CCE8FFE8" Opacity="0" IsHitTestVisible="False"/>
+    </Grid>
+  </Grid>
+</Window>

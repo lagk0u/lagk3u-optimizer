@@ -1,0 +1,5 @@
+# only the program goes public: personal notes, research and builds stay on this PC
+dist/
+dev/research.md
+dev/wallpaper-choices.png
+*.zip
