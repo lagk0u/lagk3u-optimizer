@@ -37,7 +37,10 @@ if ($Publish) {
         git commit -q -m "lagk3u optimizer v$ver" 2>$null
         git push -q origin HEAD
         if (-not $Notes) { $Notes = "lagk3u optimizer v$ver" }
-        gh release create "v$ver" $zip "$zip.sha256" --title "lagk3u optimizer v$ver" --notes $Notes
+        # notes go through a file: quotes and new lines in them would break the command line
+        $nf = Join-Path $out 'notes.md'; $Notes | Set-Content $nf -Encoding UTF8
+        gh release create "v$ver" $zip "$zip.sha256" --title "lagk3u optimizer v$ver" --notes-file $nf
+        if ($LASTEXITCODE -ne 0) { throw "gh release create failed (exit $LASTEXITCODE)" }
         "published v$ver"
     } finally { Pop-Location }
 }
