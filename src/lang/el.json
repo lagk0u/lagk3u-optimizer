@@ -310,7 +310,14 @@
   "[ CHECK FOR UPDATES ]": "[ ΕΛΕΓΧΟΣ ΓΙΑ UPDATE ]",
   "UPDATES: check for a new lagk3u version every time it starts.": "UPDATES: έλεγχος για νέα έκδοση του lagk3u σε κάθε άνοιγμα.",
   "> checking for a new lagk3u version...": "> έλεγχος για νέα έκδοση του lagk3u...",
-  "  updates: no update source set in src\\update.json": "  updates: δεν έχει οριστεί πηγή update στο src\\update.json"
+  "  updates: no update source set in src\\update.json": "  updates: δεν έχει οριστεί πηγή update στο src\\update.json",
+  "NOT FOR THIS PC: ": "ΟΧΙ ΓΙΑ ΑΥΤΟ ΤΟ PC: ",
+  "This laptop uses Modern Standby: Windows has to switch the network card off and on by itself, otherwise the internet can stop working after sleep.": "Αυτό το laptop έχει Modern Standby: τα Windows πρέπει να κλείνουν και να ανοίγουν μόνα τους την κάρτα δικτύου, αλλιώς το internet μπορεί να σταματήσει μετά τον ύπνο.",
+  "No Wi-Fi card.": "Δεν υπάρχει κάρτα Wi-Fi.",
+  "This Wi-Fi card has no band preference setting.": "Αυτή η κάρτα Wi-Fi δεν έχει ρύθμιση προτίμησης ζώνης.",
+  "On this Wi-Fi card the band values mean something else, so it is left alone.": "Σε αυτή την κάρτα Wi-Fi οι τιμές της ζώνης σημαίνουν κάτι άλλο, οπότε δεν την πειράζουμε.",
+  "lagk3u found tweaks that are not safe on this PC (applied by an older version) and put the original settings back:": "Το lagk3u βρήκε tweaks που δεν είναι ασφαλή σε αυτό το PC (από παλαιότερη έκδοση) και επανέφερε τις αρχικές ρυθμίσεις:",
+  "Restart the PC to finish.": "Κάνε restart για να ολοκληρωθεί."
  },
  "patterns": [
   [
@@ -388,6 +395,18 @@
   [
    "^  v([\\d.]+) downloaded and checked\\. lagk3u closes, updates and opens again\\.\\.\\.$",
    "  η v$1 κατέβηκε και ελέγχθηκε. Το lagk3u κλείνει, ενημερώνεται και ξανανοίγει..."
+  ],
+  [
+   "^> '(.+)' is not safe on this PC \\((.+)\\) - restoring the original settings$",
+   "> το '$1' δεν είναι ασφαλές σε αυτό το PC - επαναφορά των αρχικών ρυθμίσεων"
+  ],
+  [
+   "^  skipped on this PC: (.+)$",
+   "  παραλείφθηκε σε αυτό το PC: $1"
+  ],
+  [
+   "^  restored for safety: (.+)$",
+   "  επαναφέρθηκαν για ασφάλεια: $1"
   ]
  ]
 }

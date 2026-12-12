@@ -32,7 +32,7 @@ function Get-L3Health {
     $checks = @(Get-L3Checks $specs)
     $warn = @($checks | Where-Object Status -eq 'warn')
     # read every tweak's real state ONCE
-    $all = @($script:L3Tweaks | Where-Object { $_.Type -eq 'Tweak' -and $_.Level -and ($_.Category -ne 'laptop' -or $specs.IsLaptop) })
+    $all = @($script:L3Tweaks | Where-Object { $_.Type -eq 'Tweak' -and $_.Level -and ($_.Category -ne 'laptop' -or $specs.IsLaptop) -and -not (Get-L3SkipReason $_) })
     $todo = @($all | Where-Object { $on = $false; try { $on = [bool](& $_.IsOn) } catch {}; -not $on })
     $tw = @($all | Where-Object { $_.Level -in 'safe', 'gaming' })
     $missing = @($todo | Where-Object { $_.Level -in 'safe', 'gaming' })

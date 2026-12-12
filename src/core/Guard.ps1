@@ -11,7 +11,7 @@ function Get-L3Reverted {
     $store = Get-L3Backup
     foreach ($id in @($store.Keys)) {
         $t = $script:L3Tweaks | Where-Object Id -eq $id | Select-Object -First 1
-        if (-not $t -or $t.Type -eq 'Choice') { continue }
+        if (-not $t -or $t.Type -eq 'Choice' -or (Get-L3SkipReason $t)) { continue }
         $on = $null; try { $on = [bool](& $t.IsOn) } catch {}
         if ($null -eq $on) { continue }
         if (($t.Type -eq 'Tweak' -and -not $on) -or ($t.Type -eq 'Toggle' -and $on)) { $t }
@@ -19,11 +19,12 @@ function Get-L3Reverted {
 }
 
 function Invoke-L3Guard {
+    [void](Repair-L3Unsafe)   # first take back anything that turned out unsafe on this PC
     $fixed = @()
     foreach ($t in @(Get-L3Reverted)) {
         Write-L3Log "> guard: '$($t.Name)' was undone by Windows or an app, applying it again"
         try {
-            if ($t.Type -eq 'Tweak') { & $t.Apply $t.Id } else { & $t.TurnOff $t.Id }
+            if ($t.Type -eq 'Tweak') { [void](Invoke-L3Apply $t) } else { & $t.TurnOff $t.Id }
             $fixed += $t.Name
         } catch { Write-L3Log "  guard ERROR: $($_.Exception.Message)" }
     }

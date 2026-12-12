@@ -8,7 +8,7 @@ param(
     [switch]$Guard              # run headless: re-apply tweaks Windows/apps undid, then exit (scheduled task)
 )
 
-$script:Version = '1.1.0'
+$script:Version = '1.1.1'
 
 $Root = Split-Path -Parent $MyInvocation.MyCommand.Path
 . (Join-Path $Root 'core\Engine.ps1')          # also loads the cached native helpers
@@ -431,6 +431,8 @@ function New-L3CardShell($t) {
     $d = New-L3Text $t.Desc $C.Text 12.5; $d.Margin = '0,4,0,0'
     [void]$left.Children.Add($d)
     if ($t.Warning) { $w = New-L3Text ('! ' + $t.Warning) $C.Amber 12; $w.Margin = '0,4,0,0'; [void]$left.Children.Add($w) }
+    $skip = Get-L3SkipReason $t
+    if ($skip) { $sk = New-L3Text ((T 'NOT FOR THIS PC: ') + (T $skip)) $C.Red 12 'Bold'; $sk.Margin = '0,4,0,0'; [void]$left.Children.Add($sk) }
     $exp = New-Object System.Windows.Controls.Expander
     $exp.Header = (T 'what it changes'); $exp.Foreground = $C.Dim; $exp.FontSize = 11.5; $exp.Margin = '0,6,0,0'
     $ch = New-L3Text (($t.Changes | ForEach-Object { '  ' + $_ }) -join "`n") $C.Gray 11.5
@@ -715,7 +717,7 @@ function Get-L3PresetTweaks([string]$level) {
     try { $isLaptop = @(Get-CimInstance Win32_Battery).Count -gt 0 } catch {}
     $script:L3Tweaks | Where-Object {
         $_.Type -eq 'Tweak' -and $_.Level -and $LevelRank[$_.Level] -le $LevelRank[$level] -and
-        ($_.Category -ne 'laptop' -or $isLaptop)
+        ($_.Category -ne 'laptop' -or $isLaptop) -and -not (Get-L3SkipReason $_)
     }
 }
 
@@ -743,7 +745,7 @@ function Invoke-L3Preset([string]$level) {
     foreach ($id in (Get-L3PresetLog)) { [void]$done.Add($id) }
     foreach ($t in $todo) {
         Write-L3Log "> $($t.Name)"
-        try { & $t.Apply $t.Id; if (-not $done.Contains($t.Id)) { [void]$done.Add($t.Id) } }
+        try { if ((Invoke-L3Apply $t) -and -not $done.Contains($t.Id)) { [void]$done.Add($t.Id) } }
         catch { Write-L3Log "  ERROR: $($_.Exception.Message)" }
     }
     Complete-L3Pending
@@ -1675,6 +1677,16 @@ $win.Add_ContentRendered({
         $go.Add_Tick({ param($s, $e) $s.Stop(); Start-Intro })
         $go.Start()
         # first start: offer a Desktop + Start menu shortcut (asked once)
+        if ($IsAdmin -and -not $SelfTest) {
+            Start-L3Async 'param($r) . (Join-Path $r "core\Health.ps1"); . Import-L3AllTweaks $r; Repair-L3Unsafe' @($Root) {
+                param($res, $err)
+                $names = @($res | Where-Object { $_ -is [string] })
+                if ($names.Count) {
+                    Write-L3Log "  restored for safety: $($names -join ', ')"
+                    [System.Windows.MessageBox]::Show((T 'lagk3u found tweaks that are not safe on this PC (applied by an older version) and put the original settings back:') + "`n`n - " + ($names -join "`n - ") + "`n`n" + (T 'Restart the PC to finish.'), 'lagk3u optimizer') | Out-Null
+                }
+            }
+        }
         if ([bool](Get-L3Setting 'AutoUpdate' $true) -and $IsAdmin) {
             $uc = New-Object System.Windows.Threading.DispatcherTimer
             $uc.Interval = [TimeSpan]::FromSeconds(8)

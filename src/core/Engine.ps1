@@ -547,11 +547,57 @@ function Undo-L3Tweak {
 # IsOn (reads the REAL current state), TurnOff (param $Id), Defaults (Windows defaults).
 function Register-L3Tweak {
     param([hashtable]$Definition)
-    foreach ($k in 'Warning', 'Section', 'Level', 'Defaults', 'Apply', 'TurnOff', 'Options', 'GetChoice', 'SetChoice', 'DefaultIsTarget', 'WarnShort', 'AfterUndo') {
+    foreach ($k in 'Warning', 'Section', 'Level', 'Defaults', 'Apply', 'TurnOff', 'Options', 'GetChoice', 'SetChoice', 'DefaultIsTarget', 'WarnShort', 'AfterUndo', 'Skip') {
         if (-not $Definition.Contains($k)) { $Definition[$k] = $null }
     }
     if (-not $Definition.Contains('Type')) { $Definition.Type = 'Toggle' }
     [void]$script:L3Tweaks.Add([pscustomobject]$Definition)
+}
+
+# ---------------------------------------------------------------- safety: tweaks that must not run on this PC
+# A tweak can have  Skip = { 'reason' }  : when it returns text, the tweak is never applied here
+# (switch, presets, OPTIMIZE, GUARD), does not count in the score, and its card shows the reason.
+function Get-L3SkipReason($Tweak) {
+    if (-not $Tweak.Skip) { return $null }
+    try { $r = & $Tweak.Skip; if ($r) { return [string]$r } } catch {}
+    $null
+}
+
+# the one place every apply goes through
+function Invoke-L3Apply($Tweak) {
+    $why = Get-L3SkipReason $Tweak
+    if ($why) { Write-L3Log "  skipped on this PC: $why"; return $false }
+    & $Tweak.Apply $Tweak.Id
+    $true
+}
+
+# Tweaks found unsafe on this PC after they were applied (older lagk3u versions): put the originals back.
+function Repair-L3Unsafe {
+    $fixed = @()
+    foreach ($t in @($script:L3Tweaks | Where-Object { $_.Type -eq 'Tweak' -and $_.Skip })) {
+        $why = Get-L3SkipReason $t
+        if (-not $why -or -not (Test-L3HasBackup $t.Id)) { continue }
+        Write-L3Log "> '$($t.Name)' is not safe on this PC ($why) - restoring the original settings"
+        try { [void](Undo-L3Tweak $t.Id); if ($t.AfterUndo) { & $t.AfterUndo }; $fixed += $t.Name } catch { Write-L3Log "  ERROR: $($_.Exception.Message)" }
+    }
+    Complete-L3Pending
+    $fixed
+}
+
+# Modern Standby (S0 low power idle, "AoAc"): the laptop sleeps like a phone and Windows must be able
+# to power devices down/up itself. Read from GetPwrCapabilities, so it works in every Windows language.
+function Test-L3ModernStandby {
+    if ($null -ne $script:L3AoAc) { return $script:L3AoAc }
+    $script:L3AoAc = $false
+    try {
+        if (-not ('L3T.Pwr' -as [type])) {
+            Add-Type -Namespace L3T -Name Pwr -MemberDefinition '[DllImport("powrprof.dll")] public static extern bool GetPwrCapabilities(System.IntPtr p);'
+        }
+        $buf = [Runtime.InteropServices.Marshal]::AllocHGlobal(256)
+        try { if ([L3T.Pwr]::GetPwrCapabilities($buf)) { $script:L3AoAc = [Runtime.InteropServices.Marshal]::ReadByte($buf, 20) -ne 0 } }
+        finally { [Runtime.InteropServices.Marshal]::FreeHGlobal($buf) }
+    } catch {}
+    $script:L3AoAc
 }
 
 function Invoke-L3Toggle {
@@ -564,7 +610,7 @@ function Invoke-L3Toggle {
 function Invoke-L3ToggleCore {
     param($Tweak, [bool]$On)
     if ($Tweak.Type -eq 'Tweak') {
-        if ($On) { & $Tweak.Apply $Tweak.Id; return }
+        if ($On) { [void](Invoke-L3Apply $Tweak); return }
         if (Test-L3HasBackup $Tweak.Id) {
             Write-L3Log '  restoring the original values saved before'
             [void](Undo-L3Tweak $Tweak.Id)

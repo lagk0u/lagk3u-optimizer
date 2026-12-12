@@ -84,6 +84,7 @@ Register-L3Tweak @{
     Id = 'net.power'; Category = 'network'; Section = 'common'; Type = 'Tweak'; Level = 'safe'
     Name = 'Network card never sleeps'
     Desc = 'Stops Windows from switching the network card off to save power (Device Manager > Power Management). A sleeping card can cause drops and lag spikes after idle.'
+    Skip = { if (Test-L3ModernStandby) { 'This laptop uses Modern Standby: Windows has to switch the network card off and on by itself, otherwise the internet can stop working after sleep.' } }
     Changes = @('Wi-Fi + Ethernet: "Allow the computer to turn off this device" -> off', 'adapter driver key: PnPCapabilities = 24 (keeps it off)')
     IsOn = {
         $st = @(Get-L3PhysicalAdapters | ForEach-Object { Get-L3AdapterPower $_.Name } | Where-Object { $_ })
@@ -138,6 +139,16 @@ Register-L3Tweak @{
     Name = 'Prefer 5 GHz band'
     Desc = '5 GHz is faster and much less crowded than 2.4 GHz (neighbours, microwaves, Bluetooth). Best when you are in the same room or next to the router.'
     Changes = @('adapter property RoamingPreferredBandType = prefer 5 GHz')
+    # only where this driver itself says value 2 means 5 GHz (Intel). Other cards use other values.
+    Skip = {
+        $a = Get-L3Adapter wifi
+        if (-not $a) { return 'No Wi-Fi card.' }
+        $p = Get-NetAdapterAdvancedProperty -Name $a.Name -RegistryKeyword 'RoamingPreferredBandType' -ErrorAction SilentlyContinue
+        if (-not $p) { return 'This Wi-Fi card has no band preference setting.' }
+        $i = [array]::IndexOf([string[]]$p.ValidRegistryValues, '2')
+        $txt = if ($i -ge 0 -and $p.ValidDisplayValues) { [string]$p.ValidDisplayValues[$i] -replace '^\s*\d+[.)]\s*', '' } else { '' }
+        if ($txt -notmatch '(^|\D)5(\D|$)' -or $txt -match '2[.,]4|(^|\D)6(\D|$)') { return 'On this Wi-Fi card the band values mean something else, so it is left alone.' }
+    }
     IsOn  = { $a = Get-L3Adapter wifi; $a -and (Get-L3AdvValue $a.Name 'RoamingPreferredBandType') -eq '2' }
     Apply = { param($Id) $a = Get-L3Adapter wifi; if ($a) { Set-L3AdvProp $Id $a.Name 'RoamingPreferredBandType' '2' } }
     Defaults = { $a = Get-L3Adapter wifi; if ($a) { Set-L3AdvProp $null $a.Name 'RoamingPreferredBandType' '0' } }
