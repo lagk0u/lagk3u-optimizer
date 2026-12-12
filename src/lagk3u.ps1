@@ -8,7 +8,7 @@ param(
     [switch]$Guard              # run headless: re-apply tweaks Windows/apps undid, then exit (scheduled task)
 )
 
-$script:Version = '1.2.0'
+$script:Version = '1.2.1'
 
 $Root = Split-Path -Parent $MyInvocation.MyCommand.Path
 . (Join-Path $Root 'core\Engine.ps1')          # also loads the cached native helpers
