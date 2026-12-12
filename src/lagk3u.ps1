@@ -8,7 +8,7 @@ param(
     [switch]$Guard              # run headless: re-apply tweaks Windows/apps undid, then exit (scheduled task)
 )
 
-$script:Version = '1.1.1'
+$script:Version = '1.2.0'
 
 $Root = Split-Path -Parent $MyInvocation.MyCommand.Path
 . (Join-Path $Root 'core\Engine.ps1')          # also loads the cached native helpers
@@ -21,18 +21,55 @@ if ($Guard) {
 
 # ---- language: English built in, Greek from src\lang\el.json (exact strings + a few patterns)
 $script:Lang = [string](Get-L3Setting 'Lang' 'en')
-$script:L3Dict = @{}; $script:L3Pat = @(); $script:L3LangLabel = 'GREEK'
+$script:L3Dict = New-Object 'System.Collections.Generic.Dictionary[string,string]'   # case-sensitive
+$script:L3Pat = @(); $script:L3LangLabel = 'GREEK'
+$script:L3Accent = New-Object 'System.Collections.Generic.Dictionary[string,string]'
 try {
-    $lj = Get-Content (Join-Path $Root 'lang\el.json') -Raw -Encoding UTF8 | ConvertFrom-Json
-    foreach ($p in $lj.strings.PSObject.Properties) { $script:L3Dict[$p.Name] = $p.Value }
-    $script:L3Pat = @($lj.patterns)
+    # JavaScriptSerializer keeps keys that differ only in case (ConvertFrom-Json in PS 5.1 refuses them)
+    Add-Type -AssemblyName System.Web.Extensions
+    $js = New-Object System.Web.Script.Serialization.JavaScriptSerializer; $js.MaxJsonLength = 10MB
+    $lj = $js.DeserializeObject((Get-Content (Join-Path $Root 'lang\el.json') -Raw -Encoding UTF8))
+    foreach ($k in $lj['strings'].Keys) { $script:L3Dict[$k] = [string]$lj['strings'][$k] }
+    $script:L3Pat = @($lj['patterns'] | ForEach-Object { , @([string]$_[0], [string]$_[1]) })
     $script:L3LangLabel = $script:L3Dict['__switch_to_el']
+    # accent map: every Greek word written in normal case anywhere in the translations,
+    # keyed by its capital form without accents - so CAPITAL labels can be shown in normal case WITH accents
+    # words that only appear in capitals in the translations
+    $extra = 'αναίρεση αναφοράς αρχική αφαιρέθηκαν βρες βροχή διακόπτες δικές διόρθωση εγκατάσταση εκτέλεση έλεγχοι ελληνικά εξαγωγή επαναφοράς επιλεγμένων επισκευή επίτηδες ιδιωτικότητα καμπύλες κοινοποίηση κόκκινο μετρήσεις μέτρηση μου ξανά όλων παλιότερα προβλημάτων προεπισκόπηση σημείο σκορ συνδέσεις σύστημα υγείας φάκελος χαλάει'
+    foreach ($v in @($script:L3Dict.Values) + $extra) {
+        foreach ($m in [regex]::Matches($v, '[Ͱ-Ͽἀ-῿]+')) {
+            $w = $m.Value; if ($w -cnotmatch '[ά-ώ]') { continue }
+            $key = (-join ($w.Normalize([Text.NormalizationForm]::FormD).ToCharArray() | Where-Object { [Globalization.CharUnicodeInfo]::GetUnicodeCategory($_) -ne 'NonSpacingMark' })).ToUpper()
+            $low = $w.ToLower(); if (-not $script:L3Accent.ContainsKey($key) -or $low -cmatch '[Ά-Ώά-ίό-ώ]') { $script:L3Accent[$key] = $low }
+        }
+    }
 } catch {}
 function T([string]$s) {
     if ($script:Lang -ne 'el' -or [string]::IsNullOrEmpty($s)) { return $s }
     if ($script:L3Dict.ContainsKey($s)) { return $script:L3Dict[$s] }
     foreach ($p in $script:L3Pat) { if ($s -match $p[0]) { return ($s -replace $p[0], $p[1]) } }
     $s
+}
+# Minimal look: labels written in CAPITALS are shown in normal case (with Greek accents).
+# Acronyms and the preset names stay in capitals.
+$script:L3Acr = @('CPU','GPU','RAM','USB','DNS','NVIDIA','AMD','INTEL','PC','OS','SSD','HDD','TCP','IP','MSI','HAGS','VBS','DPC','NTFS','UAC','SAFE','GAMING','EXTREME',
+                  'FPS','HDR','XBOX','ID','QOS','LAN','CMD','ZIP','HPET','MMCSS','NIC','RSS','SMB','MTU','BIOS','IRQ','RGB','ME','UI','API','URL','GR','EN','OK','DPI','PS','VRAM','UWP','TPM','SATA','NVME','LTE','AI','MB','GB','KB','TB','HZ')
+function Format-L3Caps([string]$s) {
+    if ([string]::IsNullOrEmpty($s)) { return $s }
+    $s = $s -replace '^\s*##\s*', '' -replace '^\[\s*', '' -replace '\s*\]$', '' -replace '^>>\s*|\s*<<$', '' -replace '^<\s+|\s+>$', ''
+    $script:first = $true
+    $out = [regex]::Replace($s, '[\p{L}\p{Nd}\-]+', {
+        param($m)
+        $w = $m.Value
+        if ($w -cmatch '\p{Ll}' -or $w -match '\d' -or $script:L3Acr -contains $w.ToUpper()) { $r = $w }
+        elseif ($w.Length -lt 2) { $r = $w.ToLower() }
+        elseif ($w -match '[Ͱ-Ͽ]') { $r = if ($script:L3Accent.ContainsKey($w)) { $script:L3Accent[$w] } else { ($w.ToLower() -replace 'σ$', ([string][char]0x03C2)) } }
+        else { $r = $w.ToLower() }
+        if ($script:first -and $r.Length) { $r = $r.Substring(0, 1).ToUpper() + $r.Substring(1) }
+        $script:first = $false
+        $r
+    })
+    $out
 }
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, System.Drawing
 
@@ -82,15 +119,22 @@ function New-L3Brush([string]$hex) {
     $b.Freeze(); $b
 }
 $C = @{
-    Green = New-L3Brush '#00FF41'; Dim = New-L3Brush '#00A82B'; Text = New-L3Brush '#B8FFC8'
-    Gray  = New-L3Brush '#7FBF8F'; Red = New-L3Brush '#FF3B3B'; Amber = New-L3Brush '#FFC83B'
-    Card  = New-L3Brush '#CC031208'; Line = New-L3Brush '#3300FF41'; Clear = [System.Windows.Media.Brushes]::Transparent
+    # minimal palette = the app icon: black + white + coral. 'Green' is the positive/main colour (white)
+    Green = New-L3Brush '#F5F5F7'; Dim = New-L3Brush '#8A8A93'; Text = New-L3Brush '#C9C9D1'
+    Gray  = New-L3Brush '#8A8A93'; Red = New-L3Brush '#FF5E7E'; Amber = New-L3Brush '#FFB86B'
+    Card  = New-L3Brush '#18181B'; Line = New-L3Brush '#26262B'; Clear = [System.Windows.Media.Brushes]::Transparent
+    Accent = New-L3Brush '#FF5E7E'; White = New-L3Brush '#F5F5F7'; Sky = New-L3Brush '#8FD3FF'
 }
 
-try { $win.Icon = [System.Windows.Media.Imaging.BitmapFrame]::Create([Uri](Join-Path $Root 'assets\lagk3u.ico')) } catch {}
+try {
+    $ico = New-Object System.Windows.Media.Imaging.IconBitmapDecoder ([Uri](Join-Path $Root 'assets\lagk3u.ico')), 'None', 'OnLoad'
+    $big = $ico.Frames | Sort-Object { $_.PixelWidth } -Descending | Select-Object -First 1
+    $win.Icon = $big; $win.FindName('Logo').Source = $big; $win.FindName('IntroLogo').Source = $big
+} catch {}
+$win.FindName('IntroTag').Text = (T ('windows optimizer  ' + [char]0x00B7 + '  everything can be undone'))
 $VersionText.Text = "v$script:Version"
-if ($IsAdmin) { $AdminBadge.Text = '[ ROOT ACCESS ]'; $AdminBadge.Foreground = $C.Green }
-else          { $AdminBadge.Text = '[ NO ADMIN - READ ONLY ]'; $AdminBadge.Foreground = $C.Red }
+if ($IsAdmin) { $AdminBadge.Text = ([char]0x25CF) + '  ' + (T 'Administrator'); $AdminBadge.Foreground = $C.Accent }
+else          { $AdminBadge.Text = ([char]0x25CB) + '  ' + (T 'No admin - read only'); $AdminBadge.Foreground = $C.Dim }
 
 $script:L3OnLog = {
     param($line)
@@ -170,9 +214,7 @@ $rainTimer.Add_Tick({
         }
     }
 })
-function Set-Rain([bool]$On) {
-    if ($On) { $rainTimer.Start(); $BtnRain.Content = (T 'RAIN: ON') } else { $rainTimer.Stop(); $BtnRain.Content = (T 'RAIN: OFF') }
-}
+function Set-Rain([bool]$On) { $rainTimer.Stop() }   # minimal look: no matrix rain
 $BtnRain.Add_Click({ Set-Rain (-not $rainTimer.IsEnabled); Set-L3Setting 'Rain' $rainTimer.IsEnabled })
 
 # ------------------------------------------------------------------ intro (icon rises, glow, flash, logo)
@@ -209,38 +251,26 @@ $decodeTimer.Add_Tick({
 })
 
 function Start-Intro {
+    $n = { param($name) $win.FindName($name) }
     $sb = New-Object System.Windows.Media.Animation.Storyboard
-    # 0.00-0.80  icon rises from the bottom and grows
-    Add-L3Anim $sb $IntroIcon 'Opacity' 0 1 0.0 0.25 $null
-    $rt = [System.Windows.UIElement]::RenderTransformProperty
-    Add-L3Anim $sb $IntroIconMove (New-Object System.Windows.PropertyPath('(0).(1)', $rt, [System.Windows.Media.TranslateTransform]::YProperty)) 300 0 0.0 0.8 'CubicEase'
-    Add-L3Anim $sb $IntroIcon (New-Object System.Windows.PropertyPath('(0).(1)', $rt, [System.Windows.Media.ScaleTransform]::ScaleXProperty)) 0.5 1.0 0.0 0.8 'CubicEase'
-    Add-L3Anim $sb $IntroIcon (New-Object System.Windows.PropertyPath('(0).(1)', $rt, [System.Windows.Media.ScaleTransform]::ScaleYProperty)) 0.5 1.0 0.0 0.8 'CubicEase'
-    # 0.50-1.40  green bloom swells around it
-    Add-L3Anim $sb $IntroGlow 'Opacity' 0 1 0.5 0.6 $null
-    Add-L3Anim $sb $GlowScale 'ScaleX' 0.4 1.5 0.5 0.9 'SineEase'
-    Add-L3Anim $sb $GlowScale 'ScaleY' 0.4 1.5 0.5 0.9 'SineEase'
-    # 1.40-1.65  flash, icon turns into the logo
-    Add-L3Anim $sb $IntroFlash 'Opacity' 0 0.85 1.40 0.08 $null
-    Add-L3Anim $sb $IntroFlash 'Opacity' 0.85 0 1.48 0.25 $null
-    Add-L3Anim $sb $IntroIcon 'Opacity' 1 0 1.44 0.05 $null
-    Add-L3Anim $sb $IntroGlow 'Opacity' 1 0.25 1.44 0.4 $null
-    Add-L3Anim $sb $IntroWord 'Opacity' 0 1 1.44 0.05 $null
-    Add-L3Anim $sb $WordScale 'ScaleX' 1.15 1.0 1.44 0.45 'CubicEase'
-    Add-L3Anim $sb $WordScale 'ScaleY' 1.15 1.0 1.44 0.45 'CubicEase'
-    # 1.50  black background clears -> rain behind the logo
-    Add-L3Anim $sb $Intro 'Background.Opacity' 1 0.55 1.5 0.6 $null
-    # 2.60-3.10  logo fades, main UI zooms in
-    Add-L3Anim $sb $Intro 'Opacity' 1 0 2.6 0.5 $null
-    Add-L3Anim $sb $MainUI 'Opacity' 0 1 2.7 0.5 $null
-    Add-L3Anim $sb $MainScale 'ScaleX' 0.97 1 2.7 0.6 'CubicEase'
-    Add-L3Anim $sb $MainScale 'ScaleY' 0.97 1 2.7 0.6 'CubicEase'
+    # glow blooms, the logo pops in, the name slides in, a line + tagline, then it all lifts away
+    Add-L3Anim $sb $IntroGlow 'Opacity' 0 1 0.0 0.7 'SineEase'
+    Add-L3Anim $sb $GlowScale 'ScaleX' 0.3 1.15 0.0 1.4 'CubicEase'
+    Add-L3Anim $sb $GlowScale 'ScaleY' 0.3 1.15 0.0 1.4 'CubicEase'
+    Add-L3Anim $sb (& $n 'IntroLogo') 'Opacity' 0 1 0.15 0.35 $null
+    Add-L3Anim $sb (& $n 'LogoScale') 'ScaleX' 0.55 1 0.15 0.7 'BackEase'
+    Add-L3Anim $sb (& $n 'LogoScale') 'ScaleY' 0.55 1 0.15 0.7 'BackEase'
+    Add-L3Anim $sb (& $n 'IntroName') 'Opacity' 0 1 0.45 0.45 $null
+    Add-L3Anim $sb (& $n 'NameMove') 'X' -28 0 0.45 0.6 'CubicEase'
+    Add-L3Anim $sb (& $n 'IntroLine') 'Width' 0 120 0.85 0.5 'CubicEase'
+    Add-L3Anim $sb (& $n 'IntroTag') 'Opacity' 0 1 1.0 0.45 $null
+    Add-L3Anim $sb (& $n 'IntroLift') 'Y' 0 -26 2.05 0.5 'CubicEase'
+    Add-L3Anim $sb $IntroWord 'Opacity' 1 0 2.05 0.4 $null
+    Add-L3Anim $sb $Intro 'Opacity' 1 0 2.2 0.45 $null
+    Add-L3Anim $sb $MainUI 'Opacity' 0 1 2.25 0.45 $null
+    Add-L3Anim $sb $MainScale 'ScaleX' 0.98 1 2.25 0.5 'CubicEase'
+    Add-L3Anim $sb $MainScale 'ScaleY' 0.98 1 2.25 0.5 'CubicEase'
     $sb.Add_Completed({ $Intro.Visibility = 'Collapsed'; $win.Topmost = $false })
-
-    $flashAt = New-Object System.Windows.Threading.DispatcherTimer
-    $flashAt.Interval = [TimeSpan]::FromSeconds(1.44)
-    $flashAt.Add_Tick({ param($s, $e) $s.Stop(); $script:DecodeTicks = 0; $decodeTimer.Start(); Set-Rain ([bool](Get-L3Setting 'Rain' $true)) })
-    $flashAt.Start()
 
     # intro sound: your own src\assets\intro.mp3 / intro.wav if present, else the whoosh
     $snd = $null
@@ -251,7 +281,7 @@ function Start-Intro {
     if ($snd) {
         $script:IntroPlayer = New-Object System.Windows.Media.MediaPlayer
         $script:IntroPlayer.Open([Uri]$snd)
-        $script:IntroPlayer.Volume = 0.8
+        $script:IntroPlayer.Volume = 0.5
         $script:IntroPlayer.Play()
     }
     $sb.Begin()
@@ -268,11 +298,12 @@ function New-L3Text([string]$text, $brush, [double]$size = 13, [string]$weight =
     $t = New-Object System.Windows.Controls.TextBlock
     $t.Text = (T $text); $t.Foreground = $brush; $t.FontSize = $size; $t.FontWeight = $weight
     $t.TextWrapping = 'Wrap'
+    if ($size -le 14) { $t.LineHeight = [math]::Round($size * 1.5) }   # calm reading rhythm
     $t
 }
 function New-L3Button([string]$text, [scriptblock]$onClick) {
     $b = New-Object System.Windows.Controls.Button
-    $b.Content = (T $text); $b.Style = $win.Resources['L3Btn']
+    $b.Content = (Format-L3Caps (T $text)); $b.Style = $win.Resources['L3Btn']; $b.Margin = '0,0,10,10'
     $b.Add_Click($onClick)
     $b
 }
@@ -298,12 +329,23 @@ $Pages = [ordered]@{
     repair    = @('REPAIR',      'One-click fixes for common Windows problems, using only Windows'' own tools.')
     updates   = @('UPDATES',     'Control Windows Update without turning it off: keep security updates, stop the surprises.')
 }
+# menu: Segoe MDL2 Assets glyph + a label in normal case
+$NavLabel = @{ home = 'Home'; system = 'System'; presets = 'Presets'; dashboard = 'Dashboard'; toggles = 'Toggles'; gaming = 'Gaming'; latency = 'Latency'
+               laptop = 'Laptop'; network = 'Network'; nvidia = 'NVIDIA'; mouse = 'Mouse'; privacy = 'Privacy'; services = 'Services'; startup = 'Startup'
+               debloat = 'Debloat'; clean = 'Deep clean'; repair = 'Repair'; updates = 'Updates' }
+$NavGlyph = @{ home = 0xE80F; system = 0xE770; presets = 0xEA37; dashboard = 0xE9D9; toggles = 0xE8AB; gaming = 0xE7FC; latency = 0xE916
+               laptop = 0xE7F8; network = 0xE968; nvidia = 0xE9F5; mouse = 0xE962; privacy = 0xE72E; services = 0xE713; startup = 0xE7E8
+               debloat = 0xE74D; clean = 0xEA99; repair = 0xE90F; updates = 0xE895 }
 function Build-L3Nav {
     $Nav.Children.Clear()
     foreach ($k in $Pages.Keys) {
         $b = New-Object System.Windows.Controls.Button
         $b.Style = $win.Resources['NavBtn']
-        $b.Content = '>  ' + (T $Pages[$k][0])
+        $sp = New-Object System.Windows.Controls.StackPanel; $sp.Orientation = 'Horizontal'
+        $ic = New-Object System.Windows.Controls.TextBlock; $ic.Text = [string][char]$NavGlyph[$k]; $ic.FontFamily = 'Segoe MDL2 Assets'; $ic.FontSize = 15; $ic.Width = 28; $ic.VerticalAlignment = 'Center'; $ic.Foreground = $C.Accent
+        $lb = New-Object System.Windows.Controls.TextBlock; $lb.Text = (T $NavLabel[$k]); $lb.VerticalAlignment = 'Center'
+        [void]$sp.Children.Add($ic); [void]$sp.Children.Add($lb)
+        $b.Content = $sp
         $b.Tag = $k
         $b.Add_Click({ param($s, $e) Show-L3Page $s.Tag })
         [void]$Nav.Children.Add($b)
@@ -314,9 +356,9 @@ Build-L3Nav
 # header labels in the current language (the language button always shows the OTHER language)
 function Update-L3HeaderText {
     $BtnLang.Content = if ($script:Lang -eq 'el') { 'ENGLISH' } else { $script:L3LangLabel }
-    $BtnShare.Content = T 'SHARE (zip for a friend)'
+    $BtnShare.Content = Format-L3Caps (T 'SHARE (zip for a friend)')
     $BtnRain.Content = if ($rainTimer.IsEnabled) { T 'RAIN: ON' } else { T 'RAIN: OFF' }
-    $BtnMode.Content = if ($script:Mode -eq 'easy') { T 'ADVANCED  >' } else { T '<  EASY MODE' }
+    $BtnMode.Content = if ($script:Mode -eq 'easy') { Format-L3Caps (T 'ADVANCED  >') } else { Format-L3Caps (T '<  EASY MODE') }
 }
 $BtnLang.Add_Click({
     $script:Lang = if ($script:Lang -eq 'el') { 'en' } else { 'el' }
@@ -327,11 +369,11 @@ $BtnLang.Add_Click({
 
 function Show-L3Page([string]$key) {
     foreach ($b in $Nav.Children) {
-        if ($b.Tag -eq $key) { $b.Background = $C.Line; $b.Foreground = $C.Green }
+        if ($b.Tag -eq $key) { $b.Background = $C.Line; $b.Foreground = $C.White }
         else                 { $b.Background = $C.Clear; $b.Foreground = $C.Text }
     }
     $script:CurrentPage = $key
-    $PageTitle.Text = '// ' + (T $Pages[$key][0])
+    $PageTitle.Text = (T $NavLabel[$key])
     $PageSub.Text = (T $Pages[$key][1])
     $Page.Children.Clear()
     $script:PendingCards = @{}
@@ -381,7 +423,7 @@ function Show-L3Page([string]$key) {
 }
 
 # ------------------------------------------------------------------ tweak cards
-$LevelBrush = @{ safe = $C.Green; gaming = $C.Amber; extreme = $C.Red }
+$LevelBrush = @{ safe = $C.Sky; gaming = $C.Amber; extreme = $C.Red }
 
 function Update-L3Card($cb, $State = $null) {
     $t = $cb.Tag.T
@@ -389,11 +431,11 @@ function Update-L3Card($cb, $State = $null) {
     if ($null -ne $State) { $on = [bool]$State } else { try { $on = [bool](& $t.IsOn) } catch {} }
     $cb.IsChecked = $on
     if ($t.Type -eq 'Tweak') {
-        if ($on) { $cb.Tag.Status.Text = (T 'APPLIED'); $cb.Tag.Status.Foreground = $C.Green }
-        else     { $cb.Tag.Status.Text = (T 'DEFAULT'); $cb.Tag.Status.Foreground = $C.Gray }
+        if ($on) { $cb.Tag.Status.Text = (Format-L3Caps (T 'APPLIED')); $cb.Tag.Status.Foreground = $C.Accent }
+        else     { $cb.Tag.Status.Text = (Format-L3Caps (T 'DEFAULT')); $cb.Tag.Status.Foreground = $C.Dim }
     } else {
-        if ($on) { $cb.Tag.Status.Text = 'ON';  $cb.Tag.Status.Foreground = $C.Green }
-        else     { $cb.Tag.Status.Text = 'OFF'; $cb.Tag.Status.Foreground = $C.Red }
+        if ($on) { $cb.Tag.Status.Text = 'On';  $cb.Tag.Status.Foreground = $C.Accent }
+        else     { $cb.Tag.Status.Text = 'Off'; $cb.Tag.Status.Foreground = $C.Dim }
     }
 }
 
@@ -413,7 +455,7 @@ function Invoke-L3CardToggle($cb) {
 function New-L3CardShell($t) {
     $card = New-Object System.Windows.Controls.Border
     $card.Background = $C.Card; $card.BorderBrush = $C.Line; $card.BorderThickness = 1
-    $card.CornerRadius = 4; $card.Padding = '16,12'; $card.Margin = '0,0,0,10'
+    $card.BorderThickness = 0; $card.CornerRadius = 14; $card.Padding = '20,16'; $card.Margin = '0,0,0,10'
     $g = New-Object System.Windows.Controls.Grid
     $c1 = New-Object System.Windows.Controls.ColumnDefinition; $c1.Width = '*'
     $c2 = New-Object System.Windows.Controls.ColumnDefinition; $c2.Width = 'Auto'
@@ -421,20 +463,19 @@ function New-L3CardShell($t) {
 
     $left = New-Object System.Windows.Controls.StackPanel
     $head = New-Object System.Windows.Controls.WrapPanel
-    [void]$head.Children.Add((New-L3Text $t.Name $C.Green 16 'Bold'))
+    [void]$head.Children.Add((New-L3Text $t.Name $C.White 15.5 'SemiBold'))
     if ($t.Level) {
-        $lv = New-L3Text ('  [' + $t.Level.ToUpper() + ']') $LevelBrush[$t.Level] 11 'Bold'
-        $lv.VerticalAlignment = 'Center'
-        [void]$head.Children.Add($lv)
+        $pill = New-Object System.Windows.Controls.Border; $pill.CornerRadius = 8; $pill.Padding = '8,1'; $pill.Margin = '10,2,0,0'; $pill.VerticalAlignment = 'Center'
+        $pill.Background = $C.Line; $pill.Child = (New-L3Text $t.Level $LevelBrush[$t.Level] 11 'SemiBold'); [void]$head.Children.Add($pill)
     }
     [void]$left.Children.Add($head)
-    $d = New-L3Text $t.Desc $C.Text 12.5; $d.Margin = '0,4,0,0'
+    $d = New-L3Text $t.Desc $C.Text 13; $d.Margin = '0,6,0,0'; $d.MaxWidth = 720; $d.HorizontalAlignment = 'Left'
     [void]$left.Children.Add($d)
-    if ($t.Warning) { $w = New-L3Text ('! ' + $t.Warning) $C.Amber 12; $w.Margin = '0,4,0,0'; [void]$left.Children.Add($w) }
+    if ($t.Warning) { $w = New-L3Text $t.Warning $C.Amber 12.5; $w.Margin = '0,6,0,0'; [void]$left.Children.Add($w) }
     $skip = Get-L3SkipReason $t
     if ($skip) { $sk = New-L3Text ((T 'NOT FOR THIS PC: ') + (T $skip)) $C.Red 12 'Bold'; $sk.Margin = '0,4,0,0'; [void]$left.Children.Add($sk) }
     $exp = New-Object System.Windows.Controls.Expander
-    $exp.Header = (T 'what it changes'); $exp.Foreground = $C.Dim; $exp.FontSize = 11.5; $exp.Margin = '0,6,0,0'
+    $exp.Header = (Format-L3Caps (T 'what it changes')); $exp.Foreground = $C.Dim; $exp.FontSize = 11.5; $exp.Margin = '0,6,0,0'
     $ch = New-L3Text (($t.Changes | ForEach-Object { '  ' + $_ }) -join "`n") $C.Gray 11.5
     $ch.Margin = '0,4,0,0'
     $exp.Content = $ch
@@ -493,7 +534,8 @@ function Add-L3ChoiceCard($t) {
         }
         $b.Tag = @{ T = $t; O = $opt }
         $b.Margin = '0,0,6,6'; $b.Padding = '10,5'; $b.FontSize = 12
-        if ($cur -eq $opt) { $b.Background = $C.Line }
+        if ($cur -eq $opt) { $b.Background = $C.Accent; $b.BorderBrush = $C.Accent; $b.Foreground = $C.White }
+        else { $b.Background = $C.Line; $b.BorderBrush = $C.Line; $b.Foreground = $C.Text }
         $b.IsEnabled = $IsAdmin
         [void]$wp.Children.Add($b)
     }
@@ -508,10 +550,11 @@ function Add-L3Tweaks($list) {
 }
 
 function Add-L3Section([string]$title, [string]$sub, $brush) {
-    $h = New-L3Text $title $brush 14 'Bold'
-    $h.Margin = '0,10,0,2'
+    $h = New-L3Text $title $(if ($brush -eq $C.Amber -or $brush -eq $C.Red) { $brush } else { $C.White }) 17 'SemiBold'
+    $h.Text = Format-L3Caps $h.Text
+    $h.Margin = '0,26,0,4'
     [void]$Page.Children.Add($h)
-    if ($sub) { $s = New-L3Text $sub $C.Gray 11.5; $s.Margin = '0,0,0,8'; [void]$Page.Children.Add($s) }
+    if ($sub) { $s = New-L3Text $sub $C.Dim 12.5; $s.Margin = '0,0,0,12'; $s.MaxWidth = 780; $s.HorizontalAlignment = 'Left'; [void]$Page.Children.Add($s) }
 }
 
 function Build-TweakList([string]$cat) {
@@ -1141,12 +1184,12 @@ function Invoke-L3UndoAllUI {
 function Set-L3Mode([string]$mode) {
     $script:Mode = $mode
     Set-L3Setting 'Mode' $mode
-    if ($mode -eq 'easy') { $SideCol.Width = 0; $LogRow.Height = 64; $BtnMode.Content = (T 'ADVANCED  >'); Show-L3Page 'home' }
-    else { $SideCol.Width = 210; $LogRow.Height = 132; $BtnMode.Content = (T '<  EASY MODE'); if (-not $script:CurrentPage -or $script:CurrentPage -eq 'home') { Show-L3Page 'system' } }
+    if ($mode -eq 'easy') { $SideCol.Width = 0; $LogRow.Height = 86; $BtnMode.Content = (T 'ADVANCED  >'); Show-L3Page 'home' }
+    else { $SideCol.Width = 230; $LogRow.Height = 132; $BtnMode.Content = (T '<  EASY MODE'); if (-not $script:CurrentPage -or $script:CurrentPage -eq 'home') { Show-L3Page 'system' } }
 }
 $BtnMode.Add_Click({ if ($script:Mode -eq 'easy') { Set-L3Mode 'advanced' } else { Set-L3Mode 'easy' } })
 
-function Get-L3ScoreBrush([int]$v) { if ($v -ge 80) { $C.Green } elseif ($v -ge 55) { $C.Amber } else { $C.Red } }
+function Get-L3ScoreBrush([int]$v) { if ($v -ge 80) { $C.Accent } elseif ($v -ge 55) { $C.Amber } else { $C.Red } }
 
 # ring arc from 12 o'clock, clockwise, $v = 0..100
 function Set-L3Ring([double]$v) {
@@ -1160,7 +1203,7 @@ function Set-L3Ring([double]$v) {
     $geo = New-Object System.Windows.Media.PathGeometry; $geo.Figures.Add($fig)
     $script:RingArc.Data = $geo
     $br = Get-L3ScoreBrush ([int]$v)
-    $script:RingArc.Stroke = $br; $script:RingNum.Text = [string][int]$v; $script:RingNum.Foreground = $br
+    $script:RingArc.Stroke = $br; $script:RingNum.Text = [string][int]$v
     $script:RingGlow.Color = $br.Color
 }
 
@@ -1174,10 +1217,12 @@ $ringTimer.Add_Tick({
 
 function New-L3BigCard([string]$title, [string]$sub, $brush, [scriptblock]$onClick, $tag) {
     $b = New-Object System.Windows.Controls.Border
-    $b.Background = $C.Card; $b.BorderBrush = $brush; $b.BorderThickness = 1; $b.CornerRadius = 8
-    $b.Padding = '16,12'; $b.Margin = '6'; $b.Cursor = 'Hand'; $b.Tag = $tag
+    $b.Background = $C.Card; $b.BorderThickness = 0; $b.CornerRadius = 14
+    $b.Padding = '18,16'; $b.Margin = '6'; $b.Cursor = 'Hand'; $b.Tag = $tag
     $sp = New-Object System.Windows.Controls.StackPanel
-    $t = New-L3Text $title $brush 18 'Bold'; $t.HorizontalAlignment = 'Center'; [void]$sp.Children.Add($t)
+    $bar = New-Object System.Windows.Controls.Border; $bar.Width = 28; $bar.Height = 4; $bar.CornerRadius = 2; $bar.Background = $brush; $bar.Margin = '0,0,0,10'
+    [void]$sp.Children.Add($bar)
+    $t = New-L3Text $title $C.White 18 'SemiBold'; $t.HorizontalAlignment = 'Center'; [void]$sp.Children.Add($t)
     $s = New-L3Text $sub $C.Text 12; $s.HorizontalAlignment = 'Center'; $s.TextAlignment = 'Center'; $s.Margin = '0,4,0,0'; [void]$sp.Children.Add($s)
     # filled in when the health scan finishes: what this preset would change here + its warnings
     $info = New-L3Text '...' $C.Gray 11.5; $info.HorizontalAlignment = 'Center'; $info.TextAlignment = 'Center'; $info.Margin = '0,8,0,0'
@@ -1207,16 +1252,16 @@ function Build-Home {
     $script:RingArc = New-Object System.Windows.Shapes.Path
     $script:RingArc.StrokeThickness = 14; $script:RingArc.StrokeStartLineCap = 'Round'; $script:RingArc.StrokeEndLineCap = 'Round'
     $script:RingGlow = New-Object System.Windows.Media.Effects.DropShadowEffect
-    $script:RingGlow.BlurRadius = 22; $script:RingGlow.ShadowDepth = 0; $script:RingGlow.Opacity = 0.9
+    $script:RingGlow.BlurRadius = 18; $script:RingGlow.ShadowDepth = 0; $script:RingGlow.Opacity = 0.35
     $script:RingArc.Effect = $script:RingGlow
     [void]$cv.Children.Add($script:RingArc)
     $mid = New-Object System.Windows.Controls.StackPanel; $mid.VerticalAlignment = 'Center'; $mid.HorizontalAlignment = 'Center'
-    $script:RingNum = New-L3Text '--' $C.Green 56 'Bold'; $script:RingNum.HorizontalAlignment = 'Center'
+    $script:RingNum = New-L3Text '--' $C.White 56 'SemiBold'; $script:RingNum.HorizontalAlignment = 'Center'
     $of = New-L3Text '/ 100' $C.Gray 13; $of.HorizontalAlignment = 'Center'
     [void]$mid.Children.Add($script:RingNum); [void]$mid.Children.Add($of)
     [void]$cv.Children.Add($mid)
     [void]$ringBox.Children.Add($cv)
-    $lbl = New-L3Text 'PC HEALTH SCORE' $C.Dim 13 'Bold'; $lbl.HorizontalAlignment = 'Center'; [void]$ringBox.Children.Add($lbl)
+    $lbl = New-L3Text 'PC HEALTH SCORE' $C.Dim 13 'SemiBold'; $lbl.Text = Format-L3Caps $lbl.Text; $lbl.HorizontalAlignment = 'Center'; [void]$ringBox.Children.Add($lbl)
     [void]$top.Children.Add($ringBox)
 
     # --- live stats
@@ -1230,19 +1275,15 @@ function Build-Home {
 
     # --- the big button
     $opt = New-Object System.Windows.Controls.Border
-    $opt.Height = 62; $opt.Margin = '16,8,16,6'; $opt.CornerRadius = 10; $opt.Cursor = 'Hand'
-    $opt.BorderBrush = $C.Green; $opt.BorderThickness = 2
-    $opt.Background = New-L3Brush '#2600FF41'
+    $opt.Height = 60; $opt.Margin = '16,10,16,8'; $opt.CornerRadius = 16; $opt.Cursor = 'Hand'
+    $opt.Background = $C.Accent; $opt.MaxWidth = 520
     $glow = New-Object System.Windows.Media.Effects.DropShadowEffect
-    $glow.Color = $C.Green.Color; $glow.ShadowDepth = 0; $glow.BlurRadius = 12; $glow.Opacity = 0.9
+    $glow.Color = $C.Accent.Color; $glow.ShadowDepth = 0; $glow.BlurRadius = 26; $glow.Opacity = 0.45
     $opt.Effect = $glow
-    $pulse = New-Object System.Windows.Media.Animation.DoubleAnimation(10, 38, (New-Object System.Windows.Duration([TimeSpan]::FromSeconds(1.2))))
-    $pulse.AutoReverse = $true; $pulse.RepeatBehavior = [System.Windows.Media.Animation.RepeatBehavior]::Forever
-    $glow.BeginAnimation([System.Windows.Media.Effects.DropShadowEffect]::BlurRadiusProperty, $pulse)
-    $ot = New-L3Text '>>  OPTIMIZE  <<' $C.Green 30 'Bold'; $ot.HorizontalAlignment = 'Center'; $ot.VerticalAlignment = 'Center'
+    $ot = New-L3Text '>>  OPTIMIZE  <<' $C.White 22 'SemiBold'; $ot.Text = Format-L3Caps $ot.Text; $ot.HorizontalAlignment = 'Center'; $ot.VerticalAlignment = 'Center'
     $opt.Child = $ot
-    $opt.Add_MouseEnter({ param($s, $e) $s.Background = New-L3Brush '#4D00FF41' })
-    $opt.Add_MouseLeave({ param($s, $e) $s.Background = New-L3Brush '#2600FF41' })
+    $opt.Add_MouseEnter({ param($s, $e) $s.Opacity = 0.88 })
+    $opt.Add_MouseLeave({ param($s, $e) $s.Opacity = 1 })
     $opt.Add_MouseLeftButtonUp({ if ($IsAdmin) { Invoke-L3Preset 'gaming'; $script:HealthBusy = $false; Show-L3Page 'home' } })
     [void]$Page.Children.Add($opt)
     $hint = New-L3Text 'One click = the recommended GAMING set. You see the list first, and everything can be undone.' $C.Gray 12
@@ -1251,7 +1292,7 @@ function Build-Home {
     # --- the three presets in plain words
     $row = New-Object System.Windows.Controls.Primitives.UniformGrid; $row.Columns = 3; $row.Margin = '10,14,10,0'
     $pick = { param($s, $e) if ($IsAdmin) { Invoke-L3Preset $s.Tag; Show-L3Page 'home' } }
-    [void]$row.Children.Add((New-L3BigCard 'SAFE' 'For everyone.' $C.Green $pick 'safe'))
+    [void]$row.Children.Add((New-L3BigCard 'SAFE' 'For everyone.' $C.Sky $pick 'safe'))
     [void]$row.Children.Add((New-L3BigCard 'GAMING' 'For gamers: lower latency, more FPS.' $C.Amber $pick 'gaming'))
     [void]$row.Children.Add((New-L3BigCard 'EXTREME' 'For experts: maximum, with trade-offs.' $C.Red $pick 'extreme'))
     [void]$Page.Children.Add($row)
@@ -1305,8 +1346,8 @@ function Build-Home {
             $tip = if ($warns.Count) { (T "Before you apply $($lv.ToUpper()):") + "`n`n" + (($warns | ForEach-Object { "! $(T $_.Name)`n   $(T $_.Full)" }) -join "`n`n") } else { T "$($lv.ToUpper()): $($p.Count) change(s), no side effects." }
             $tt = New-Object System.Windows.Controls.ToolTip
             $tb = New-Object System.Windows.Controls.TextBlock
-            $tb.Text = $tip; $tb.TextWrapping = 'Wrap'; $tb.MaxWidth = 480; $tb.Foreground = $C.Text; $tb.FontFamily = 'Consolas'; $tb.FontSize = 12.5
-            $tt.Content = $tb; $tt.Background = New-L3Brush '#F0020F05'; $tt.BorderBrush = $C.Green; $tt.Padding = '10,8'
+            $tb.Text = $tip; $tb.TextWrapping = 'Wrap'; $tb.MaxWidth = 480; $tb.Foreground = $C.Text; $tb.FontFamily = 'Segoe UI'; $tb.FontSize = 12.5
+            $tt.Content = $tb; $tt.Background = New-L3Brush '#F21A1A1E'; $tt.BorderBrush = $C.Line; $tt.Padding = '12,10'
             $ci.Card.ToolTip = $tt
             [System.Windows.Controls.ToolTipService]::SetShowDuration($ci.Card, 60000)
         }
@@ -1655,7 +1696,8 @@ function Build-Nvidia {
 if ($SelfTest) { $win.WindowStartupLocation = 'Manual'; $win.Left = -4000; $win.Top = 0; $win.ShowActivated = $false }   # dev runs stay off-screen
 $win.Add_Loaded({
     Initialize-Rain
-    if ($StartPage -eq 'home') { Set-L3Mode ([string](Get-L3Setting 'Mode' 'easy')) } else { $script:Mode = 'advanced'; $BtnMode.Content = (T '<  EASY MODE'); Show-L3Page $StartPage }
+    if ($SelfTest -and $env:L3_DEV_EASY) { $script:Mode = 'easy'; $SideCol.Width = 0; $LogRow.Height = 86; Show-L3Page 'home' }   # dev: screenshot of EASY home, setting untouched
+    elseif ($StartPage -eq 'home') { Set-L3Mode ([string](Get-L3Setting 'Mode' 'easy')) } else { $script:Mode = 'advanced'; $BtnMode.Content = (T '<  EASY MODE'); Show-L3Page $StartPage }
     Update-L3HeaderText
     Write-L3Log "lagk3u optimizer v$script:Version ready. Data + backups: $script:L3Data"
 })

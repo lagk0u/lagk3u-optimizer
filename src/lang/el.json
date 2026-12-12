@@ -317,7 +317,27 @@
   "This Wi-Fi card has no band preference setting.": "Αυτή η κάρτα Wi-Fi δεν έχει ρύθμιση προτίμησης ζώνης.",
   "On this Wi-Fi card the band values mean something else, so it is left alone.": "Σε αυτή την κάρτα Wi-Fi οι τιμές της ζώνης σημαίνουν κάτι άλλο, οπότε δεν την πειράζουμε.",
   "lagk3u found tweaks that are not safe on this PC (applied by an older version) and put the original settings back:": "Το lagk3u βρήκε tweaks που δεν είναι ασφαλή σε αυτό το PC (από παλαιότερη έκδοση) και επανέφερε τις αρχικές ρυθμίσεις:",
-  "Restart the PC to finish.": "Κάνε restart για να ολοκληρωθεί."
+  "Restart the PC to finish.": "Κάνε restart για να ολοκληρωθεί.",
+  "Home": "Αρχική",
+  "System": "Σύστημα",
+  "Presets": "Presets",
+  "Dashboard": "Μετρήσεις",
+  "Toggles": "Διακόπτες",
+  "Gaming": "Gaming",
+  "Latency": "Latency",
+  "Laptop": "Laptop",
+  "Network": "Δίκτυο",
+  "Mouse": "Ποντίκι",
+  "Privacy": "Ιδιωτικότητα",
+  "Services": "Services",
+  "Startup": "Εκκίνηση",
+  "Debloat": "Debloat",
+  "Deep clean": "Καθαρισμός",
+  "Repair": "Επισκευή",
+  "Updates": "Ενημερώσεις",
+  "Administrator": "Διαχειριστής",
+  "No admin - read only": "Χωρίς διαχειριστή - μόνο ανάγνωση",
+  "windows optimizer  ·  everything can be undone": "βελτιστοποίηση windows  ·  όλα αναιρούνται"
  },
  "patterns": [
   [
