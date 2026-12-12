@@ -20,7 +20,7 @@ if ($Guard) {
 [void][L3.Native]::SetProcessDPIAware()
 
 # ---- language: English built in, Greek from src\lang\el.json (exact strings + a few patterns)
-$script:Lang = [string](Get-L3Setting 'Lang' 'en')
+$script:Lang = if ($SelfTest -and $env:L3_DEV_LANG) { $env:L3_DEV_LANG } else { [string](Get-L3Setting 'Lang' 'en') }   # dev: screenshots in a language
 $script:L3Dict = New-Object 'System.Collections.Generic.Dictionary[string,string]'   # case-sensitive
 $script:L3Pat = @(); $script:L3LangLabel = 'GREEK'
 $script:L3Accent = New-Object 'System.Collections.Generic.Dictionary[string,string]'
@@ -58,7 +58,7 @@ function Format-L3Caps([string]$s) {
     if ([string]::IsNullOrEmpty($s)) { return $s }
     $s = $s -replace '^\s*##\s*', '' -replace '^\[\s*', '' -replace '\s*\]$', '' -replace '^>>\s*|\s*<<$', '' -replace '^<\s+|\s+>$', ''
     $script:first = $true
-    $out = [regex]::Replace($s, '[\p{L}\p{Nd}\-]+', {
+    $out = [regex]::Replace($s, '[\p{L}\p{Nd}]+', {
         param($m)
         $w = $m.Value
         if ($w -cmatch '\p{Ll}' -or $w -match '\d' -or $script:L3Acr -contains $w.ToUpper()) { $r = $w }
@@ -823,17 +823,19 @@ function Undo-L3Preset {
 
 function Build-Presets {
     $desc = [ordered]@{
-        safe    = @('SAFE', $C.Green, 'For everyone. Removes Windows waste without side effects: throttling, TCP profile, sleeping network card, Game Bar recording, taskbar weather/widgets, ads, telemetry, USB suspend, battery profile.')
+        safe    = @('SAFE', $C.Sky, 'For everyone. Removes Windows waste without side effects: throttling, TCP profile, sleeping network card, Game Bar recording, taskbar weather/widgets, ads, telemetry, USB suspend, battery profile.')
         gaming  = @('GAMING', $C.Amber, 'SAFE + lower latency: Nagle off, CPU scheduler, MMCSS, timer resolution, HAGS, core parking, Wi-Fi/Ethernet latency settings, charger = full power.')
         extreme = @('EXTREME', $C.Red, 'GAMING + aggressive options with real trade-offs (e.g. Wi-Fi background scanning off). Read the warnings.')
     }
     $script:PresetCount = @{}
     foreach ($lv in $desc.Keys) {
         $card = New-Object System.Windows.Controls.Border
-        $card.Background = $C.Card; $card.BorderBrush = $desc[$lv][1]; $card.BorderThickness = 1
-        $card.CornerRadius = 4; $card.Padding = '18,14'; $card.Margin = '0,0,0,12'
+        $card.Background = $C.Card; $card.BorderThickness = 0
+        $card.CornerRadius = 14; $card.Padding = '18,14'; $card.Margin = '0,0,0,12'
         $sp = New-Object System.Windows.Controls.StackPanel
-        [void]$sp.Children.Add((New-L3Text ('[ ' + $desc[$lv][0] + ' ]') $desc[$lv][1] 20 'Bold'))
+        $bar = New-Object System.Windows.Controls.Border; $bar.Width = 28; $bar.Height = 4; $bar.CornerRadius = 2; $bar.Background = $desc[$lv][1]; $bar.HorizontalAlignment = 'Left'; $bar.Margin = '0,0,0,10'
+        [void]$sp.Children.Add($bar)
+        [void]$sp.Children.Add((New-L3Text $desc[$lv][0] $C.White 20 'SemiBold'))
         $d = New-L3Text $desc[$lv][2] $C.Text 12.5; $d.Margin = '0,4,0,6'; [void]$sp.Children.Add($d)
         # filled in by the background scan (reading every tweak takes a few seconds)
         $cnt = New-L3Text 'checking this PC...' $C.Gray 12
@@ -841,7 +843,7 @@ function Build-Presets {
         [void]$sp.Children.Add($cnt)
         $b = New-L3Button ("[ APPLY " + $desc[$lv][0] + " ]") { param($s, $e) Invoke-L3Preset $s.Tag }
         $b.Tag = $lv; $b.Margin = '0,10,0,0'; $b.HorizontalAlignment = 'Left'; $b.IsEnabled = $IsAdmin
-        $b.BorderBrush = $desc[$lv][1]; $b.Foreground = $desc[$lv][1]
+        $b.HorizontalAlignment = 'Left'
         [void]$sp.Children.Add($b)
         $card.Child = $sp
         [void]$Page.Children.Add($card)
@@ -853,7 +855,7 @@ function Build-Presets {
     $bar = New-Object System.Windows.Controls.WrapPanel
     $u = New-L3Button '[ UNDO PRESET ]' { Undo-L3Preset }; $u.IsEnabled = $IsAdmin
     [void]$bar.Children.Add($u)
-    $ua = New-L3Button '[ UNDO EVERYTHING ]' { Invoke-L3UndoAllUI }; $ua.IsEnabled = $IsAdmin; $ua.BorderBrush = $C.Red; $ua.Foreground = $C.Red
+    $ua = New-L3Button '[ UNDO EVERYTHING ]' { Invoke-L3UndoAllUI }; $ua.IsEnabled = $IsAdmin; $ua.Background = $C.Line; $ua.BorderBrush = $C.Line; $ua.Foreground = $C.Red
     [void]$bar.Children.Add($ua)
     [void]$bar.Children.Add((New-L3Button '[ PREVIEW WALLPAPER ]' {
         $f = Join-Path $env:TEMP 'lagk3u-wallpaper-preview.png'
@@ -1059,7 +1061,7 @@ catch { 'FAIL: ' + $_.Exception.Message }
 function Build-Dashboard {
     # --- live temperatures / clocks
     $live = New-Object System.Windows.Controls.Border
-    $live.Background = $C.Card; $live.BorderBrush = $C.Line; $live.BorderThickness = 1; $live.CornerRadius = 4
+    $live.Background = $C.Card; $live.BorderBrush = $C.Line; $live.BorderThickness = 0; $live.CornerRadius = 14
     $live.Padding = '14,10'; $live.Margin = '0,0,0,12'
     $lsp = New-Object System.Windows.Controls.StackPanel
     [void]$lsp.Children.Add((New-L3Text '## LIVE  //  temperatures + clocks (updates every 2 s)' $C.Green 13 'Bold'))
@@ -1303,7 +1305,7 @@ function Build-Home {
     $drv = New-L3Button '[ CHECK DRIVER UPDATES ]' { Start-L3DriverCheck }; $drv.IsEnabled = $IsAdmin
     [void]$btns.Children.Add($drv)
     [void]$btns.Children.Add((New-L3Button '[ SEE EVERYTHING  -  ADVANCED MODE ]' { Set-L3Mode 'advanced' }))
-    $ua = New-L3Button '[ UNDO EVERYTHING ]' { Invoke-L3UndoAllUI }; $ua.IsEnabled = $IsAdmin; $ua.BorderBrush = $C.Red; $ua.Foreground = $C.Red
+    $ua = New-L3Button '[ UNDO EVERYTHING ]' { Invoke-L3UndoAllUI }; $ua.IsEnabled = $IsAdmin; $ua.Background = $C.Line; $ua.BorderBrush = $C.Line; $ua.Foreground = $C.Red
     [void]$btns.Children.Add($ua)
     [void]$Page.Children.Add($btns)
     $script:DrvPanel = New-Object System.Windows.Controls.StackPanel; $script:DrvPanel.Margin = '16,12,16,0'
@@ -1484,7 +1486,7 @@ function Build-Startup {
     [void]$Page.Children.Add($t)
     foreach ($it in $items) {
         $card = New-Object System.Windows.Controls.Border
-        $card.Background = $C.Card; $card.BorderBrush = $C.Line; $card.BorderThickness = 1; $card.CornerRadius = 4
+        $card.Background = $C.Card; $card.BorderThickness = 0; $card.CornerRadius = 14
         $card.Padding = '14,8'; $card.Margin = '0,0,0,6'
         $g = New-Object System.Windows.Controls.Grid
         $c1 = New-Object System.Windows.Controls.ColumnDefinition; $c1.Width = '*'
@@ -1579,8 +1581,8 @@ function Build-Clean {
 function Build-Repair {
     foreach ($r in $script:L3Repairs) {
         $card = New-Object System.Windows.Controls.Border
-        $card.Background = $C.Card; $card.BorderBrush = $C.Line; $card.BorderThickness = 1
-        $card.CornerRadius = 4; $card.Padding = '16,12'; $card.Margin = '0,0,0,10'
+        $card.Background = $C.Card; $card.BorderThickness = 0
+        $card.CornerRadius = 14; $card.Padding = '16,12'; $card.Margin = '0,0,0,10'
         $g = New-Object System.Windows.Controls.Grid
         $c1 = New-Object System.Windows.Controls.ColumnDefinition; $c1.Width = '*'
         $c2 = New-Object System.Windows.Controls.ColumnDefinition; $c2.Width = 'Auto'
@@ -1709,7 +1711,11 @@ $win.Add_ContentRendered({
     $win.Topmost = $true; $win.Activate() | Out-Null
     if ($NoIntro -or $SelfTest) { $win.Topmost = $false }
     if ($NoIntro -or ($SelfTest -and $SelfTestAt -le 0)) { Skip-Intro }
-    elseif ($SelfTest) { try { Start-Intro } catch { Write-L3Log "intro error: $($_.Exception.Message)"; Skip-Intro } }
+    elseif ($SelfTest) {
+        # same 0.9 s wait as a normal start: the page build above must be over, or the animation clock jumps ahead
+        $it = New-Object System.Windows.Threading.DispatcherTimer; $it.Interval = [TimeSpan]::FromMilliseconds(900)
+        $it.Add_Tick({ param($s, $e) $s.Stop(); try { Start-Intro } catch { Write-L3Log "intro error: $($_.Exception.Message)"; Skip-Intro } }); $it.Start()
+    }
     if ($SelfTest -and $env:L3_DEV_DRIVERS) { Start-L3DriverCheck }    # dev: exercise the driver panel
     else {
         # the first frame reaches the screen a moment after ContentRendered (GPU start-up):
@@ -1717,7 +1723,7 @@ $win.Add_ContentRendered({
         $go = New-Object System.Windows.Threading.DispatcherTimer
         $go.Interval = [TimeSpan]::FromMilliseconds(900)
         $go.Add_Tick({ param($s, $e) $s.Stop(); Start-Intro })
-        $go.Start()
+        if (-not $SelfTest) { $go.Start() }   # dev captures already started (or skipped) the intro
         # first start: offer a Desktop + Start menu shortcut (asked once)
         if ($IsAdmin -and -not $SelfTest) {
             Start-L3Async 'param($r) . (Join-Path $r "core\Health.ps1"); . Import-L3AllTweaks $r; Repair-L3Unsafe' @($Root) {
@@ -1751,7 +1757,7 @@ $win.Add_ContentRendered({
 
     if ($SelfTest) {
         $st = New-Object System.Windows.Threading.DispatcherTimer
-        $st.Interval = [TimeSpan]::FromSeconds($(if ($SelfTestAt -gt 0) { $SelfTestAt } elseif ($env:L3_SHOT_WAIT) { [double]$env:L3_SHOT_WAIT } else { 2 }))   # dev: L3_SHOT_WAIT = wait longer before the capture
+        $st.Interval = [TimeSpan]::FromSeconds($(if ($SelfTestAt -gt 0) { $SelfTestAt + 0.9 } elseif ($env:L3_SHOT_WAIT) { [double]$env:L3_SHOT_WAIT } else { 2 }))   # dev: L3_SHOT_WAIT = wait longer before the capture
         $st.Add_Tick({
             param($s, $e)
             $s.Stop()

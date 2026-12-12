@@ -378,7 +378,7 @@
   ],
   [
    "^! (\\d+) of your tweaks were undone by Windows or an app: (.*)$",
-   "!  από τα tweaks σου αναιρέθηκαν από τα Windows ή κάποια εφαρμογή: "
+   "! $1 από τα tweaks σου αναιρέθηκαν από τα Windows ή κάποια εφαρμογή: $2"
   ],
   [
    "^lagk3u v([\\d.]+) is available \\(you have v([\\d.]+)\\)\\. Update now\\?$",
@@ -418,7 +418,7 @@
   ],
   [
    "^> '(.+)' is not safe on this PC \\((.+)\\) - restoring the original settings$",
-   "> το '$1' δεν είναι ασφαλές σε αυτό το PC - επαναφορά των αρχικών ρυθμίσεων"
+   "> το '$1' δεν είναι ασφαλές σε αυτό το PC ($2) - επαναφορά των αρχικών ρυθμίσεων"
   ],
   [
    "^  skipped on this PC: (.+)$",
