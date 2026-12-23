@@ -54,6 +54,25 @@ foreach ($g in @(@('NVIDIA GeForce GTX 970', $true), @('NVIDIA GeForce GT 730', 
     $script:L3Gpus = $g[0]; Check "HAGS on $($g[0]): skip=$($g[1])" ([bool](Get-L3SkipReason $h) -eq $g[1])
 }
 
+# 4b. other hardware / Windows versions
+$tw = @{}; foreach ($t in $script:L3Tweaks) { $tw[$t.Id] = $t }
+$script:L3Build = 19045
+Check 'Windows 10: timer + windowed games skipped' ((Get-L3SkipReason $tw['lat.timer']) -and (Get-L3SkipReason $tw['gaming.windowed']))
+$script:L3Build = 26200
+Check 'Windows 11: timer + windowed games allowed' (-not (Get-L3SkipReason $tw['lat.timer']) -and -not (Get-L3SkipReason $tw['gaming.windowed']))
+$script:L3Hdd = $true;  Check 'Windows on HDD: SysMain stays on' ([bool](Get-L3SkipReason $tw['svc.sysmain']))
+$script:L3Hdd = $false; Check 'Windows on SSD: SysMain tweak allowed' (-not (Get-L3SkipReason $tw['svc.sysmain']))
+$script:L3AoAc = $true;  Check 'Modern Standby laptop: card + USB power tweaks skipped' ((Get-L3SkipReason $tw['net.power']) -and (Get-L3SkipReason $tw['usb.power']))
+$script:L3AoAc = $false; Check 'normal PC: card + USB power tweaks allowed' (-not (Get-L3SkipReason $tw['net.power']) -and -not (Get-L3SkipReason $tw['usb.power']))
+function Nic($card, $keys) { foreach ($k in 'wifi', 'ethernet') { $script:L3NicProps[$k] = @{ At = Get-Date; Card = $card; Keys = $keys } } }
+Nic 'MediaTek Wi-Fi 6 MT7921' @('RoamAggressiveness', 'MIMOPowerSaveMode')
+Check 'MediaTek Wi-Fi: Intel-only values skipped' ((Get-L3SkipReason $tw['wifi.roam']) -and (Get-L3SkipReason $tw['wifi.mimo']) -and (Get-L3SkipReason $tw['wifi.coalesce']))
+Nic 'Intel(R) Wi-Fi 6 AX201' @('RoamAggressiveness', 'MIMOPowerSaveMode', '*PacketCoalescing')
+Check 'Intel Wi-Fi: allowed' (-not (Get-L3SkipReason $tw['wifi.roam']) -and -not (Get-L3SkipReason $tw['wifi.mimo']) -and -not (Get-L3SkipReason $tw['wifi.coalesce']))
+function Get-CimInstance { [pscustomobject]@{ Name = 'AMD Radeon RX 6600' } }
+Check 'AMD graphics card: no NVIDIA settings' (-not (Test-L3Nvidia))
+Remove-Item function:Get-CimInstance
+
 # 5. repair button
 Seed 'net.throttle'; $script:calls = @(); $script:online = $false
 $o = @(Repair-L3Internet); $o | ForEach-Object { "      $_" }

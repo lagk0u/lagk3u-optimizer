@@ -652,6 +652,27 @@ function Repair-L3Unsafe {
     $fixed
 }
 
+# ---------------------------------------------------------------- what kind of PC is this (each read once)
+function Test-L3Win11 {
+    if ($null -eq $script:L3Build) { $script:L3Build = [int](Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion').CurrentBuild }
+    $script:L3Build -ge 22000
+}
+# Windows itself is on a hard disk (not an SSD)
+function Test-L3SystemHdd {
+    if ($null -eq $script:L3Hdd) {
+        $script:L3Hdd = $false
+        try {
+            $n = (Get-Partition -DriveLetter $env:SystemDrive[0] -ErrorAction Stop).DiskNumber
+            $script:L3Hdd = "$((Get-PhysicalDisk -ErrorAction Stop | Where-Object DeviceId -eq "$n" | Select-Object -First 1).MediaType)" -eq 'HDD'
+        } catch {}
+    }
+    $script:L3Hdd
+}
+# Windows found and switched off broken memory in the last 30 days (Task-Handler event 1001)
+function Test-L3BadRam {
+    [bool](Get-WinEvent -FilterHashtable @{ LogName = 'System'; ProviderName = 'Microsoft-Windows-Memory-Diagnostic-Task-Handler'; Id = 1001; StartTime = (Get-Date).AddDays(-30) } -MaxEvents 1 -ErrorAction SilentlyContinue)
+}
+
 # Modern Standby (S0 low power idle, "AoAc"): the laptop sleeps like a phone and Windows must be able
 # to power devices down/up itself. Read from GetPwrCapabilities, so it works in every Windows language.
 function Test-L3ModernStandby {

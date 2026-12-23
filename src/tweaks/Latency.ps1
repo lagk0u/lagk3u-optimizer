@@ -56,6 +56,7 @@ Register-L3Tweak @{
     Desc = 'Since Windows 10 2004, a high timer resolution asked by one app (game, Discord) no longer applies to the others. This restores the old global behaviour, so frame pacing / sleep timing stays precise in every program.'
     Warning = 'A little more power use. Takes effect after a restart.'
     Changes = @("$kernelKey\GlobalTimerResolutionRequests = 1")
+    Skip = { if (-not (Test-L3Win11)) { '~Only Windows 11 supports this.' } }
     IsOn = { (Get-L3RegValue $kernelKey 'GlobalTimerResolutionRequests') -eq 1 }
     Apply = { param($Id) Set-L3Reg $Id $kernelKey 'GlobalTimerResolutionRequests' 1 }
     Defaults = { Remove-L3Reg $null $kernelKey 'GlobalTimerResolutionRequests' }

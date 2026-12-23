@@ -191,10 +191,10 @@ Register-L3Tweak @{
     Name = 'Optimizations for windowed games'
     Desc = 'Windows 11 runs DirectX 10/11 games in borderless/windowed mode with the modern flip model: lower latency and Auto HDR / VRR support, like real fullscreen.'
     Changes = @("$dxUser\DirectXUserGlobalSettings += SwapEffectUpgradeEnable=1;")
+    Skip = { if (-not (Test-L3Win11)) { '~Only Windows 11 supports this.' } }
     IsOn = { (Get-L3RegPair $dxUser 'DirectXUserGlobalSettings' 'SwapEffectUpgradeEnable') -eq '1' }
     Apply = {
         param($Id)
-        if ([int](Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion').CurrentBuild -lt 22000) { Write-L3Log '  skip: Windows 11 only'; return }
         Set-L3RegPair $Id $dxUser 'DirectXUserGlobalSettings' 'SwapEffectUpgradeEnable' '1'
     }
     Defaults = { Set-L3RegPair $null $dxUser 'DirectXUserGlobalSettings' 'SwapEffectUpgradeEnable' '0' }

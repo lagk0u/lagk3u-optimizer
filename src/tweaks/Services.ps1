@@ -52,6 +52,7 @@ Register-L3Tweak @{
     Desc = 'SysMain preloads apps into RAM and reorganises memory in the background. On an SSD the gain is tiny, while its background disk/CPU work can cause stutters during games.'
     Warning = 'If Windows is on a hard disk (HDD), keep it ON: apps would start slower.'
     Changes = @('service SysMain -> Disabled')
+    Skip = { if (Test-L3SystemHdd) { 'Windows is on a hard disk (HDD): without SysMain apps would start slower.' } }
     IsOn = { Test-L3SvcDisabled 'SysMain' }
     Apply = { param($Id) Set-L3Service $Id 'SysMain' 'Disabled' -Stop }
     Defaults = { Set-L3Service $null 'SysMain' 'Automatic'; Start-Service SysMain -ErrorAction SilentlyContinue }

@@ -8,7 +8,7 @@ param(
     [switch]$Guard              # run headless: re-apply tweaks Windows/apps undid, then exit (scheduled task)
 )
 
-$script:Version = '1.2.3'
+$script:Version = '1.2.4'
 
 $Root = Split-Path -Parent $MyInvocation.MyCommand.Path
 . (Join-Path $Root 'core\Engine.ps1')          # also loads the cached native helpers
@@ -781,6 +781,8 @@ function Invoke-L3Preset([string]$level) {
     if ($warn) { $msg += "`n`nWARNINGS:`n$warn" }
     $msg += "`n`nTip: make a restore point first (DASHBOARD). Everything can be undone with UNDO PRESET."
     if (-not (Test-L3GuardTask)) { $msg += "`nlagk3u will also check at every sign-in that Windows did not undo them (GUARD, can be turned off in SYSTEM)." }
+    # broken RAM: whatever is applied now, this PC keeps crashing and lagk3u would get the blame
+    if ((Test-L3BadRam) -and [System.Windows.MessageBox]::Show((T "WARNING: Windows found FAULTY RAM on this PC.`n`nIt will keep crashing (browsers, games, blue screens) with or without tweaks. Test and replace the RAM first.`n`nContinue anyway?"), 'lagk3u optimizer', 'YesNo', 'Warning', 'No') -ne 'Yes') { return }
     if ([System.Windows.MessageBox]::Show($msg, 'lagk3u optimizer', 'YesNo', 'Question') -ne 'Yes') { return }
 
     Write-L3Log "> PRESET $($level.ToUpper()): $($todo.Count) tweak(s)"

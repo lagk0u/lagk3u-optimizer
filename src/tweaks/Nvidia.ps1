@@ -37,6 +37,7 @@ Register-L3Tweak @{
     Name = 'Shader cache: 10 GB'
     Desc = 'Games compile shaders the first time they see an effect (= stutter). A bigger cache keeps them on disk, so they are not compiled again after a driver update or for big games like Call of Duty.'
     Changes = @('Manage 3D settings > Shader Cache Size = 10 GB')
+    Skip = { if ((Get-PSDrive $env:SystemDrive[0]).Free -lt 25GB) { '~Not enough free space on the system drive (needs 25 GB).' } }
     IsOn = { Test-L3NvValue $NV.Shader 10240 }
     Apply = { param($Id) Set-L3NvSetting $Id $NV.Shader 10240 'Shader cache size (MB)' }
     Defaults = { Reset-L3NvSetting $NV.Shader 'Shader cache size' }
