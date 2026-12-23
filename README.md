@@ -20,7 +20,7 @@
 ```powershell
 irm https://raw.githubusercontent.com/lagk0u/lagk3u-optimizer/main/install.ps1 | iex
 ```
-It downloads the latest release, checks its SHA-256, installs it in `%LOCALAPPDATA%\lagk3u-optimizer` and starts it. Run it again to update (close the app first).
+It downloads the latest release, checks its SHA-256, installs it in `%LOCALAPPDATA%\lagk3u-optimizer` and starts it. You only need this once per PC: after that the app finds new versions itself and asks before updating.
 
 **Or by hand:**
 1. Get the zip from the **[latest release](../../releases/latest)**.

@@ -7,6 +7,18 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot
 $env:PATH += ';C:\Program Files\GitHub CLI'
 
+# Publishing from an old copy would tag the wrong code: get the newest commits from GitHub first.
+# --ff-only never overwrites local work; if it can't update cleanly we stop here.
+if ($Publish) {
+    Push-Location $root
+    try {
+        $branch = git rev-parse --abbrev-ref HEAD
+        if ($LASTEXITCODE -ne 0) { throw 'this folder is not a git repository' }
+        git pull -q --ff-only origin $branch
+        if ($LASTEXITCODE -ne 0) { throw "git pull failed (exit $LASTEXITCODE) - nothing was published" }
+    } finally { Pop-Location }
+}
+
 $ver = [regex]::Match((Get-Content "$root\src\lagk3u.ps1" -Raw), "\`$script:Version = '([\d.]+)'").Groups[1].Value
 if (-not $ver) { throw 'version not found in src\lagk3u.ps1' }
 
@@ -35,12 +47,19 @@ if ($Publish) {
     Push-Location $root
     try {
         git add -A
-        git commit -q -m "lagk3u optimizer v$ver" 2>$null
+        if ($LASTEXITCODE -ne 0) { throw "git add failed (exit $LASTEXITCODE) - nothing was published" }
+        git diff --cached --quiet   # exit 1 = there is something to commit
+        if ($LASTEXITCODE -ne 0) {
+            git commit -q -m "lagk3u optimizer v$ver"
+            if ($LASTEXITCODE -ne 0) { throw "git commit failed (exit $LASTEXITCODE) - nothing was published" }
+        }
         git push -q origin HEAD
+        if ($LASTEXITCODE -ne 0) { throw "git push failed (exit $LASTEXITCODE) - no release was made" }
+        $commit = git rev-parse HEAD
         if (-not $Notes) { $Notes = "lagk3u optimizer v$ver" }
         # notes go through a file: quotes and new lines in them would break the command line
         $nf = Join-Path $out 'notes.md'; $Notes | Set-Content $nf -Encoding UTF8
-        gh release create "v$ver" $zip "$zip.sha256" --title "lagk3u optimizer v$ver" --notes-file $nf
+        gh release create "v$ver" $zip "$zip.sha256" --target $commit --title "lagk3u optimizer v$ver" --notes-file $nf
         if ($LASTEXITCODE -ne 0) { throw "gh release create failed (exit $LASTEXITCODE)" }
         "published v$ver"
     } finally { Pop-Location }
