@@ -48,7 +48,8 @@ function Set-L3Setting([string]$Name, $Value) {
 # ---------------------------------------------------------------- undo everything lagk3u ever changed
 function Undo-L3All {
     $store = Get-L3Backup
-    $ids = @($store.Keys)
+    # the original power plan first: the power values below belong to it
+    $ids = @($store.Keys | Sort-Object { $_ -ne 'lat.plan' })
     foreach ($id in $ids) { if (Undo-L3Tweak $id) { Write-L3Log "  reverted $id" } }
     Complete-L3Pending
     Remove-Item (Join-Path $script:L3Data 'preset.json') -ErrorAction SilentlyContinue
