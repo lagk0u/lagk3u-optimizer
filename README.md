@@ -16,6 +16,13 @@
 <p align="center"><img src="docs/shot-intro.png" alt="intro" width="80%"></p>
 
 ## Download
+**Quick install:** open PowerShell and paste this:
+```powershell
+irm https://raw.githubusercontent.com/lagk0u/lagk3u-optimizer/main/install.ps1 | iex
+```
+It downloads the latest release, checks its SHA-256, installs it in `%LOCALAPPDATA%\lagk3u-optimizer` and starts it. Run it again to update (close the app first).
+
+**Or by hand:**
 1. Get the zip from the **[latest release](../../releases/latest)**.
 2. Extract it (right click → *Extract All*).
 3. Double-click **`lagk3u optimizer.cmd`** and allow administrator rights.
