@@ -142,7 +142,7 @@
   "Disable Nagle + delayed ACK": "Nagle + delayed ACK off",
   "Windows waits to bundle small TCP packets and delays acknowledgements (up to 200 ms). Turning this off sends them immediately. Helps games, launchers and voice chat that use TCP. (Most shooters use UDP, which is not affected.)": "Τα Windows περιμένουν να μαζέψουν μικρά πακέτα TCP και καθυστερούν τις επιβεβαιώσεις (έως 200 ms). Με αυτό στέλνονται αμέσως. Βοηθά παιχνίδια, launchers και voice chat με TCP. (Τα περισσότερα shooters χρησιμοποιούν UDP, που δεν επηρεάζεται.)",
   "TCP stack: low-latency profile": "TCP stack: προφίλ χαμηλού latency",
-  "Like TCP Optimizer: receive window auto-tuning on, RSS on (spreads network work over CPU cores), no timestamp overhead, faster first retransmit (2 s instead of 3 s) and faster give-up on dead connections.": "Όπως το TCP Optimizer: auto-tuning on, RSS on (μοιράζει τη δουλειά δικτύου σε πυρήνες), χωρίς timestamps, γρηγορότερη πρώτη επανάληψη (2 δ. αντί 3) και πιο γρήγορη εγκατάλειψη νεκρών συνδέσεων.",
+  "Like TCP Optimizer: receive window auto-tuning on, RSS on (spreads network work over CPU cores), no timestamp overhead. Also repairs bad values left by other optimizers.": "Όπως το TCP Optimizer: auto-tuning on, RSS on (μοιράζει τη δουλειά δικτύου σε πυρήνες), χωρίς timestamps. Διορθώνει και κακές τιμές που άφησαν άλλοι optimizers.",
   "Network card never sleeps": "Η κάρτα δικτύου δεν «κοιμάται» ποτέ",
   "Stops Windows from switching the network card off to save power (Device Manager > Power Management). A sleeping card can cause drops and lag spikes after idle.": "Τα Windows δεν κλείνουν την κάρτα δικτύου για εξοικονόμηση (Διαχείριση Συσκευών > Power Management). Μια κάρτα που «κοιμάται» φέρνει αποσυνδέσεις και lag spikes.",
   "DNS server": "DNS server",
@@ -311,6 +311,17 @@
   "UPDATES: check for a new lagk3u version every time it starts.": "UPDATES: έλεγχος για νέα έκδοση του lagk3u σε κάθε άνοιγμα.",
   "> checking for a new lagk3u version...": "> έλεγχος για νέα έκδοση του lagk3u...",
   "  updates: no update source set in src\\update.json": "  updates: δεν έχει οριστεί πηγή update στο src\\update.json",
+  "This laptop uses Modern Standby: Windows has to switch the devices off and on by itself.": "Αυτό το laptop έχει Modern Standby: τα Windows πρέπει να κλείνουν και να ανοίγουν μόνα τους τις συσκευές.",
+  "This network card does not have this setting.": "Αυτή η κάρτα δικτύου δεν έχει αυτή τη ρύθμιση.",
+  "On this Wi-Fi card the values mean something else, so it is left alone.": "Σε αυτή την κάρτα Wi-Fi οι τιμές σημαίνουν κάτι άλλο, γι' αυτό δεν την πειράζω.",
+  "This graphics card is too old for it (needs GTX 1000 or newer).": "Αυτή η κάρτα γραφικών είναι παλιά για αυτό (θέλει GTX 1000 ή νεότερη).",
+  "This graphics card does not support it.": "Αυτή η κάρτα γραφικών δεν το υποστηρίζει.",
+  "FAULTY RAM: Windows found broken memory": "ΧΑΛΑΣΜΕΝΗ RAM: τα Windows βρήκαν ελαττωματική μνήμη",
+  "Broken RAM makes browsers, games and Windows crash at random. No setting can fix it: test the RAM sticks one by one (MemTest86) and replace the bad one.": "Η χαλασμένη RAM κλείνει τυχαία browser, παιχνίδια και Windows. Καμία ρύθμιση δεν το φτιάχνει: δοκίμασε τις RAM μία μία (MemTest86) και άλλαξε τη χαλασμένη.",
+  "      Network driver: not selected by default. If your internet works, leave it.": "      Οδηγός δικτύου: δεν είναι επιλεγμένος. Αν το internet δουλεύει, άφησέ τον.",
+  "Puts back every network setting lagk3u changed, switches on a disabled network card, starts the Windows network services and resets DNS, Winsock and TCP/IP. Works without internet. Use it for \"connected, no internet\", missing Wi-Fi or a slow connection.": "Επαναφέρει κάθε ρύθμιση δικτύου που άλλαξε το lagk3u, ανοίγει την κάρτα δικτύου αν είναι κλειστή, ξεκινά τις υπηρεσίες δικτύου και κάνει reset σε DNS, Winsock και TCP/IP. Δουλεύει χωρίς internet. Για «συνδεδεμένο, χωρίς internet», Wi-Fi που χάθηκε ή αργή σύνδεση.",
+  "GAMING + aggressive options with real trade-offs (e.g. removes the Game Bar app). Read the warnings.": "GAMING + πιο επιθετικές επιλογές με πραγματικό κόστος (π.χ. αφαιρεί την εφαρμογή Game Bar). Διάβασε τις προειδοποιήσεις.",
+  "When unplugged: efficient turbo boost, CPU leans to efficiency, switchable graphics saves power. Typically 20-40% more battery time for browsing and video. Games on battery run slower (they always do: plug in to play).": "Στην μπαταρία: οικονομικό turbo boost, ο επεξεργαστής προτιμά την οικονομία, τα γραφικά εξοικονομούν ρεύμα. Συνήθως 20-40% περισσότερη μπαταρία σε browsing και video. Τα παιχνίδια στην μπαταρία πάνε πιο αργά (πάντα): παίξε στην πρίζα.",
   "NOT FOR THIS PC: ": "ΟΧΙ ΓΙΑ ΑΥΤΟ ΤΟ PC: ",
   "This laptop uses Modern Standby: Windows has to switch the network card off and on by itself, otherwise the internet can stop working after sleep.": "Αυτό το laptop έχει Modern Standby: τα Windows πρέπει να κλείνουν και να ανοίγουν μόνα τους την κάρτα δικτύου, αλλιώς το internet μπορεί να σταματήσει μετά τον ύπνο.",
   "No Wi-Fi card.": "Δεν υπάρχει κάρτα Wi-Fi.",
@@ -373,8 +384,8 @@
    "Έτοιμο: $1 από $2 tweaks εφαρμόστηκαν.\n\nΚάποια δουλεύουν μόνο μετά από restart.\nRestart τώρα;\n(Αποθήκευσε πρώτα ό,τι έχεις ανοιχτό. «Όχι» = κάνε restart αργότερα μόνος σου.)"
   ],
   [
-   "^Detected connection: (.+?)\\.  \\[SAFE\\] = for everyone  \\[GAMING\\] = lower latency  \\[EXTREME\\] = read the warning\\.  Changing a card setting reconnects it for a few seconds\\.$",
-   "Σύνδεση: $1.  [SAFE] = για όλους  [GAMING] = λιγότερο latency  [EXTREME] = διάβασε την προειδοποίηση.  Αλλαγή ρύθμισης κάρτας = αποσύνδεση για λίγα δευτερόλεπτα."
+   "^Detected connection: (.+?)\\.  \\[SAFE\\] = for everyone  \\[GAMING\\] = lower latency  \\[EXTREME\\] = read the warning\\.  Card settings start working after a restart\\.$",
+   "Σύνδεση: $1.  [SAFE] = για όλους  [GAMING] = λιγότερο latency  [EXTREME] = διάβασε την προειδοποίηση.  Οι ρυθμίσεις κάρτας ισχύουν μετά από επανεκκίνηση."
   ],
   [
    "^! (\\d+) of your tweaks were undone by Windows or an app: (.*)$",

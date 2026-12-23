@@ -66,13 +66,19 @@ Register-L3Tweak @{
 
 # ---------------------------------------------------------------- USB devices never power down
 function Get-L3UsbPower {
-    @(Get-CimInstance -Namespace root\wmi -ClassName MSPower_DeviceEnable -ErrorAction SilentlyContinue | Where-Object { $_.InstanceName -match '^(USB|HID)' })
+    # USB Wi-Fi / Ethernet adapters are left alone: their driver manages its own power
+    $net = @(Get-PnpDevice -Class Net -ErrorAction SilentlyContinue | ForEach-Object { if ($_.InstanceId -match '^USB\\(VID_\w+&PID_\w+)') { $Matches[1] } } | Select-Object -Unique)
+    @(Get-CimInstance -Namespace root\wmi -ClassName MSPower_DeviceEnable -ErrorAction SilentlyContinue | Where-Object {
+        $n = $_.InstanceName
+        $n -match '^(USB|HID)' -and -not ($net | Where-Object { $n -like "*$_*" })
+    })
 }
 Register-L3Tweak @{
     Id = 'usb.power'; Category = 'mouse'; Type = 'Tweak'; Level = 'gaming'
     Name = 'USB mouse / keyboard / hubs never power down'
     Desc = 'Device Manager > Power Management > "Allow the computer to turn off this device" for every USB hub and input device. A powered-down port must wake up before your click reaches Windows.'
-    Changes = @('root\wmi MSPower_DeviceEnable.Enable = False for every USB / HID device')
+    Skip = { if (Test-L3ModernStandby) { 'This laptop uses Modern Standby: Windows has to switch the devices off and on by itself.' } }
+    Changes = @('root\wmi MSPower_DeviceEnable.Enable = False for every USB / HID device (not USB network adapters)')
     IsOn = { $d = Get-L3UsbPower; $d.Count -gt 0 -and -not ($d | Where-Object Enable) }
     Apply = {
         param($Id)

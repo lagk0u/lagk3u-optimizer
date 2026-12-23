@@ -175,6 +175,12 @@ Register-L3Tweak @{
     Desc = 'The GPU manages its own memory/queue instead of the CPU. Required for DLSS 3 Frame Generation; usually a little less latency and CPU overhead. Needs GTX 1000 / RX 5000 or newer.'
     Warning = 'Takes effect after a restart.'
     Changes = @("$gfxDrv\HwSchMode = 2 (1 = off)")
+    Skip = {
+        if (-not $script:L3Gpus) { $script:L3Gpus = (Get-CimInstance Win32_VideoController -ErrorAction SilentlyContinue | ForEach-Object Name) -join ' | ' }
+        if ($script:L3Gpus -match 'RTX|GTX 1[06]\d\d|GT 10\d\d|MX\s?[1-5]\d\d|Quadro P|RX\s?[5-9]\d{3}|Radeon.*[6-9]\d{2}M|Arc') { return }
+        if ($script:L3Gpus -match 'GeForce') { return 'This graphics card is too old for it (needs GTX 1000 or newer).' }
+        '~This graphics card does not support it.'
+    }
     IsOn = { (Get-L3RegValue $gfxDrv 'HwSchMode') -eq 2 }
     Apply = { param($Id) Set-L3Reg $Id $gfxDrv 'HwSchMode' 2; Write-L3Log '  restart Windows to activate HAGS' }
     Defaults = { Set-L3Reg $null $gfxDrv 'HwSchMode' 1 }

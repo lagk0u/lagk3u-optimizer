@@ -63,13 +63,12 @@ if ((Get-Service wuauserv).StartType -eq 'Disabled') { 'NOTE: Windows Update is 
     }
     [pscustomobject]@{
         Key = 'net'; Name = 'Internet problems (DNS / Winsock / TCP-IP reset)'; Time = '~10 s, then restart'
-        Desc = 'Flushes the DNS cache and resets Winsock and the TCP/IP stack to defaults. Fixes "connected, no internet" after VPNs, proxies or broken network software. lagk3u network tweaks are applied again afterwards from the NETWORK tab if you want them.'
-        Runs = 'ipconfig /flushdns, netsh winsock reset, netsh int ip reset'
+        Desc = 'Puts back every network setting lagk3u changed, switches on a disabled network card, starts the Windows network services and resets DNS, Winsock and TCP/IP. Works without internet. Use it for "connected, no internet", missing Wi-Fi or a slow connection.'
+        Runs = 'undo lagk3u network tweaks, enable network card, Dhcp / Dnscache / WlanSvc on, ipconfig /flushdns, netsh winsock reset, netsh int ip reset'
         Script = @'
-ipconfig /flushdns | Out-Null; 'DNS cache flushed'
-netsh winsock reset | Out-Null; 'Winsock reset'
-netsh int ip reset | Out-Null; 'TCP/IP reset'
-'RESTART Windows to finish the network reset.'
+param($r)
+. (Join-Path $r 'core\Health.ps1'); . Import-L3AllTweaks $r
+Repair-L3Internet
 '@
     }
     [pscustomobject]@{

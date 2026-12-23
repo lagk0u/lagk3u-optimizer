@@ -21,7 +21,7 @@ function Test-L3PowerSet($targets, [int]$idx) {
 }
 
 $acTarget = [ordered]@{ Boost = 2; Epp = 0; Aspm = 0; Gfx = 3 }
-$dcTarget = [ordered]@{ Boost = 3; Epp = 60; Aspm = 2; Gfx = 1 }
+$dcTarget = [ordered]@{ Boost = 3; Epp = 60; Gfx = 1 }   # no PCIe link sleep here: it can drop Wi-Fi cards
 
 Register-L3Tweak @{
     Id = 'laptop.ac'; Category = 'laptop'; Type = 'Tweak'; Level = 'gaming'
@@ -44,17 +44,16 @@ Register-L3Tweak @{
 Register-L3Tweak @{
     Id = 'laptop.dc'; Category = 'laptop'; Type = 'Tweak'; Level = 'safe'
     Name = 'On battery: long life'
-    Desc = 'When unplugged: efficient turbo boost, CPU leans to efficiency, PCIe devices may sleep, switchable graphics saves power. Typically 20-40% more battery time for browsing and video. Games on battery run slower (they always do: plug in to play).'
+    Desc = 'When unplugged: efficient turbo boost, CPU leans to efficiency, switchable graphics saves power. Typically 20-40% more battery time for browsing and video. Games on battery run slower (they always do: plug in to play).'
     Changes = @(
         'power plan (battery): Processor performance boost mode = Efficient Enabled (3)',
         'power plan (battery): Processor energy performance preference = 60%',
-        'power plan (battery): PCI Express link state power management = Maximum power savings',
         'power plan (battery): Switchable dynamic graphics = Optimize power savings'
     )
     IsOn = { Test-L3PowerSet $dcTarget 1 }
     Apply = { param($Id) foreach ($k in $dcTarget.Keys) { Set-L3PowerValue $Id $L3Pow[$k][0] $L3Pow[$k][1] $dcTarget[$k] -DcOnly -DcValue $dcTarget[$k] } }
     Defaults = {
-        $def = @{ Boost = 1; Epp = 50; Aspm = 2; Gfx = 1 }
+        $def = @{ Boost = 1; Epp = 50; Gfx = 1 }
         foreach ($k in $def.Keys) { Set-L3PowerValue $null $L3Pow[$k][0] $L3Pow[$k][1] $def[$k] -DcOnly -DcValue $def[$k] }
     }
 }

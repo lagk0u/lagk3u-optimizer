@@ -8,7 +8,7 @@ param(
     [switch]$Guard              # run headless: re-apply tweaks Windows/apps undid, then exit (scheduled task)
 )
 
-$script:Version = '1.2.1'
+$script:Version = '1.2.2'
 
 $Root = Split-Path -Parent $MyInvocation.MyCommand.Path
 . (Join-Path $Root 'core\Engine.ps1')          # also loads the cached native helpers
@@ -562,13 +562,13 @@ function Build-TweakList([string]$cat) {
 }
 
 function Build-Network {
-    $all = $script:L3Tweaks | Where-Object { $_.Category -eq 'network' }
+    $all = $script:L3Tweaks | Where-Object { $_.Category -eq 'network' -and -not $_.Retired }
     $wifi = Get-L3Adapter wifi
     $eth = Get-L3Adapter ethernet
     $active = 'none'
     if ($wifi -and $wifi.Status -eq 'Up') { $active = 'Wi-Fi' }
     if ($eth -and $eth.Status -eq 'Up') { $active = 'Ethernet' }
-    $PageSub.Text = T "Detected connection: $active.  [SAFE] = for everyone  [GAMING] = lower latency  [EXTREME] = read the warning.  Changing a card setting reconnects it for a few seconds."
+    $PageSub.Text = T "Detected connection: $active.  [SAFE] = for everyone  [GAMING] = lower latency  [EXTREME] = read the warning.  Card settings start working after a restart."
 
     Add-L3Section '## ALL CONNECTIONS' '' $C.Green
     Add-L3Tweaks ($all | Where-Object { $_.Section -eq 'common' })
@@ -825,7 +825,7 @@ function Build-Presets {
     $desc = [ordered]@{
         safe    = @('SAFE', $C.Sky, 'For everyone. Removes Windows waste without side effects: throttling, TCP profile, sleeping network card, Game Bar recording, taskbar weather/widgets, ads, telemetry, USB suspend, battery profile.')
         gaming  = @('GAMING', $C.Amber, 'SAFE + lower latency: Nagle off, CPU scheduler, MMCSS, timer resolution, HAGS, core parking, Wi-Fi/Ethernet latency settings, charger = full power.')
-        extreme = @('EXTREME', $C.Red, 'GAMING + aggressive options with real trade-offs (e.g. Wi-Fi background scanning off). Read the warnings.')
+        extreme = @('EXTREME', $C.Red, 'GAMING + aggressive options with real trade-offs (e.g. removes the Game Bar app). Read the warnings.')
     }
     $script:PresetCount = @{}
     foreach ($lv in $desc.Keys) {
@@ -1419,9 +1419,10 @@ function Show-L3DriverResult($d) {
             $cb = New-Object System.Windows.Controls.CheckBox
             $cb.Content = "$($u.Title)   ($($u.Class), $($u.Date), $($u.SizeMB) MB)"
             $cb.Foreground = $(if ($u.Firmware) { $C.Amber } else { $C.Text }); $cb.Margin = '0,3,0,0'
-            $cb.IsChecked = (-not $u.Firmware); $cb.Tag = $u.Id
+            $cb.IsChecked = (-not $u.Firmware -and -not $u.Network); $cb.Tag = $u.Id
             [void]$script:WUChecks.Add($cb); [void]$script:DrvPanel.Children.Add($cb)
             if ($u.Firmware) { [void](Add-L3DrvLine '      ! FIRMWARE / BIOS update: only with the charger plugged in, never turn the PC off during it. Not selected by default.' $C.Amber 11.5) }
+            elseif ($u.Network) { [void](Add-L3DrvLine '      Network driver: not selected by default. If your internet works, leave it.' $C.Amber 11.5) }
         }
         $ib = New-L3Button '[ INSTALL SELECTED DRIVERS ]' {
             param($s, $e)
@@ -1605,7 +1606,7 @@ function Build-Repair {
             $s.IsEnabled = $false; $s.Content = '[ RUNNING... ]'
             $script:RepairBtn = $s
             Write-L3Log "> repair: $($rp.Name) ($($rp.Time))"
-            Start-L3Async $rp.Script @() {
+            Start-L3Async $rp.Script @($Root) {
                 param($res, $err)
                 foreach ($l in @($res)) { if ("$l".Trim()) { Write-L3Log "  $l" } }
                 if ($err) { Write-L3Log "  error: $err" }
@@ -1726,7 +1727,7 @@ $win.Add_ContentRendered({
         if (-not $SelfTest) { $go.Start() }   # dev captures already started (or skipped) the intro
         # first start: offer a Desktop + Start menu shortcut (asked once)
         if ($IsAdmin -and -not $SelfTest) {
-            Start-L3Async 'param($r) . (Join-Path $r "core\Health.ps1"); . Import-L3AllTweaks $r; Repair-L3Unsafe' @($Root) {
+            Start-L3Async 'param($r) . (Join-Path $r "core\Health.ps1"); . Import-L3AllTweaks $r; Repair-L3Unsafe; if (Invoke-L3NetCheck) { "All network tweaks (no internet after the restart)" }' @($Root) {
                 param($res, $err)
                 $names = @($res | Where-Object { $_ -is [string] })
                 if ($names.Count) {

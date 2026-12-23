@@ -12,6 +12,24 @@ function Get-L3PhysicalAdapters {
     @(Get-L3Adapter wifi) + @(Get-L3Adapter ethernet) | Where-Object { $_ }
 }
 
+# "this card does not have the setting": nothing to apply, not an error ('~' keeps an old backup)
+$script:L3NicProps = @{}
+function Get-L3NoProp([string]$Kind, [string[]]$Keywords) {
+    $c = $script:L3NicProps[$Kind]
+    if (-not $c -or ((Get-Date) - $c.At).TotalSeconds -gt 15) {
+        $a = Get-L3Adapter $Kind
+        $c = @{ At = Get-Date; Card = "$($a.InterfaceDescription)"; Keys = @(if ($a) { Get-NetAdapterAdvancedProperty -Name $a.Name -ErrorAction SilentlyContinue | ForEach-Object RegistryKeyword }) }
+        $script:L3NicProps[$Kind] = $c
+    }
+    if (-not ($Keywords | Where-Object { $c.Keys -contains $_ })) { return '~This network card does not have this setting.' }
+}
+# these values are only known for Intel cards; on other cards the same number can mean something else
+function Get-L3NotIntel([string]$Kind, [string]$Keyword) {
+    $n = Get-L3NoProp $Kind @($Keyword)
+    if ($n) { return $n }
+    if ($script:L3NicProps[$Kind].Card -notmatch 'Intel') { return 'On this Wi-Fi card the values mean something else, so it is left alone.' }
+}
+
 # ================================================================ COMMON
 Register-L3Tweak @{
     Id = 'net.throttle'; Category = 'network'; Section = 'common'; Type = 'Tweak'; Level = 'safe'
@@ -60,12 +78,12 @@ Register-L3Tweak @{
 
 $tcpTarget = [ordered]@{
     autotuninglevel = 'normal'; rss = 'enabled'; timestamps = 'disabled'; ecncapability = 'disabled'
-    nonsackrttresiliency = 'disabled'; initialrto = '2000'; maxsynretransmissions = '2'
+    nonsackrttresiliency = 'disabled'
 }
 Register-L3Tweak @{
-    Id = 'net.tcp'; Category = 'network'; Section = 'common'; Type = 'Tweak'; Level = 'safe'
+    Id = 'net.tcp'; Category = 'network'; Section = 'common'; Type = 'Tweak'; Level = 'safe'; DefaultIsTarget = $true
     Name = 'TCP stack: low-latency profile'
-    Desc = 'Like TCP Optimizer: receive window auto-tuning on, RSS on (spreads network work over CPU cores), no timestamp overhead, faster first retransmit (2 s instead of 3 s) and faster give-up on dead connections.'
+    Desc = 'Like TCP Optimizer: receive window auto-tuning on, RSS on (spreads network work over CPU cores), no timestamp overhead. Also repairs bad values left by other optimizers.'
     Changes = @($tcpTarget.Keys | ForEach-Object { "netsh int tcp set global $_=$($tcpTarget[$_])" })
     IsOn = {
         $cur = Get-L3TcpGlobal; $ok = $true
@@ -75,7 +93,7 @@ Register-L3Tweak @{
     Apply = { param($Id) foreach ($k in $tcpTarget.Keys) { Set-L3TcpGlobal $Id $k $tcpTarget[$k] } }
     Defaults = {
         $def = @{ autotuninglevel = 'normal'; rss = 'enabled'; timestamps = 'disabled'; ecncapability = 'disabled'
-                  nonsackrttresiliency = 'disabled'; initialrto = '3000'; maxsynretransmissions = '4' }
+                  nonsackrttresiliency = 'disabled'; initialrto = '1000'; maxsynretransmissions = '4' }
         foreach ($k in $def.Keys) { Set-L3TcpGlobal $null $k $def[$k] }
     }
 }
@@ -124,11 +142,12 @@ Register-L3Tweak @{
 
 # ================================================================ WI-FI
 Register-L3Tweak @{
-    Id = 'wifi.roam'; Category = 'network'; Section = 'wifi'; Type = 'Tweak'; Level = 'gaming'; WarnShort = 'Slower switching between mesh routers'
+    Id = 'wifi.roam'; Category = 'network'; Section = 'wifi'; Type = 'Tweak'; Level = $null; WarnShort = 'Slower switching between mesh routers'
     Name = 'Roaming aggressiveness: lowest'
     Desc = 'With high roaming the card keeps scanning for "better" access points while you play. Every scan pauses traffic = ping spikes. Lowest = it stays on your router.'
     Warning = 'If you have several routers / mesh and walk around, switching between them gets slower.'
     Changes = @('adapter property RoamAggressiveness = lowest value')
+    Skip = { Get-L3NotIntel wifi 'RoamAggressiveness' }
     IsOn  = { $a = Get-L3Adapter wifi; $a -and (Get-L3AdvValue $a.Name 'RoamAggressiveness') -eq '0' }
     Apply = { param($Id) $a = Get-L3Adapter wifi; if ($a) { Set-L3AdvProp $Id $a.Name 'RoamAggressiveness' '0' } }
     Defaults = { $a = Get-L3Adapter wifi; if ($a) { Set-L3AdvProp $null $a.Name 'RoamAggressiveness' '2' } }
@@ -142,9 +161,9 @@ Register-L3Tweak @{
     # only where this driver itself says value 2 means 5 GHz (Intel). Other cards use other values.
     Skip = {
         $a = Get-L3Adapter wifi
-        if (-not $a) { return 'No Wi-Fi card.' }
+        if (-not $a) { return '~No Wi-Fi card.' }
         $p = Get-NetAdapterAdvancedProperty -Name $a.Name -RegistryKeyword 'RoamingPreferredBandType' -ErrorAction SilentlyContinue
-        if (-not $p) { return 'This Wi-Fi card has no band preference setting.' }
+        if (-not $p) { return '~This Wi-Fi card has no band preference setting.' }
         $i = [array]::IndexOf([string[]]$p.ValidRegistryValues, '2')
         $txt = if ($i -ge 0 -and $p.ValidDisplayValues) { [string]$p.ValidDisplayValues[$i] -replace '^\s*\d+[.)]\s*', '' } else { '' }
         if ($txt -notmatch '(^|\D)5(\D|$)' -or $txt -match '2[.,]4|(^|\D)6(\D|$)') { return 'On this Wi-Fi card the band values mean something else, so it is left alone.' }
@@ -160,6 +179,7 @@ Register-L3Tweak @{
     Desc = 'Keeps all Wi-Fi antennas active all the time instead of switching some off to save battery. Steadier signal and throughput.'
     Warning = 'Slightly more battery use when unplugged.'
     Changes = @('adapter property MIMOPowerSaveMode = 3 (No SMPS)')
+    Skip = { Get-L3NotIntel wifi 'MIMOPowerSaveMode' }
     IsOn  = { $a = Get-L3Adapter wifi; $a -and (Get-L3AdvValue $a.Name 'MIMOPowerSaveMode') -eq '3' }
     Apply = { param($Id) $a = Get-L3Adapter wifi; if ($a) { Set-L3AdvProp $Id $a.Name 'MIMOPowerSaveMode' '3' } }
     Defaults = { $a = Get-L3Adapter wifi; if ($a) { Set-L3AdvProp $null $a.Name 'MIMOPowerSaveMode' '0' } }
@@ -170,6 +190,7 @@ Register-L3Tweak @{
     Name = 'Packet coalescing: off'
     Desc = 'Packet coalescing holds some incoming packets and delivers them in batches so the CPU can sleep longer. Off = every packet is delivered immediately.'
     Changes = @('adapter property *PacketCoalescing = 0')
+    Skip = { Get-L3NoProp wifi @('*PacketCoalescing') }
     IsOn  = { $a = Get-L3Adapter wifi; $a -and (Get-L3AdvValue $a.Name '*PacketCoalescing') -eq '0' }
     Apply = { param($Id) $a = Get-L3Adapter wifi; if ($a) { Set-L3AdvProp $Id $a.Name '*PacketCoalescing' '0' } }
     Defaults = { $a = Get-L3Adapter wifi; if ($a) { Set-L3AdvProp $null $a.Name '*PacketCoalescing' '1' } }
@@ -186,6 +207,7 @@ Register-L3Tweak @{
 }
 
 Register-L3Tweak @{
+    Retired = 'Wi-Fi did not reconnect by itself after a restart.'
     Id = 'wifi.scan'; Category = 'network'; Section = 'wifi'; Type = 'Tweak'; Level = 'extreme'; WarnShort = 'Wi-Fi will not switch networks by itself'
     Name = 'Stop background Wi-Fi scanning'
     Desc = 'Windows scans for networks about every minute even when connected. Each scan can cause a ping spike. This freezes the connection on your current network: no scans while you play.'
@@ -198,6 +220,7 @@ Register-L3Tweak @{
 
 # ================================================================ ETHERNET
 Register-L3Tweak @{
+    Retired = 'Older CPUs can lose speed and packets without interrupt moderation.'
     Id = 'eth.im'; Category = 'network'; Section = 'ethernet'; Type = 'Tweak'; Level = 'gaming'
     Name = 'Interrupt moderation: off'
     Desc = 'The card normally waits to collect several packets before telling the CPU. Off = the CPU hears about every packet right away. Lower latency, slightly more CPU work.'
@@ -213,6 +236,7 @@ Register-L3Tweak @{
     Name = 'Ethernet power saving: off'
     Desc = 'Energy-Efficient Ethernet and "Green" modes put the link to sleep between packets; waking it adds delay and can cause micro-stutters.'
     Changes = @($ethGreen | ForEach-Object { "adapter property $_ = 0 (if the card has it)" })
+    Skip = { Get-L3NoProp ethernet $ethGreen }
     IsOn = {
         $a = Get-L3Adapter ethernet; if (-not $a) { return $false }
         $ok = $true; $any = $false
@@ -224,6 +248,7 @@ Register-L3Tweak @{
 }
 
 Register-L3Tweak @{
+    Retired = 'Without flow control the card can drop packets when the router is busy.'
     Id = 'eth.flow'; Category = 'network'; Section = 'ethernet'; Type = 'Tweak'; Level = 'gaming'
     Name = 'Flow control: off'
     Desc = 'Flow control lets the router tell your card to pause sending when it is busy. Off = no pause frames, so your game packets are never held back.'

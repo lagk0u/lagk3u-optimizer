@@ -295,30 +295,39 @@ function Set-L3AdapterPower {
         Write-L3Log "  pm   $Adapter allow power-off = Disabled$(if ($cur -eq 'Disabled') { ' (already)' })"
     } else {
         if ($k -and $old) { Remove-L3Reg $Id $k 'PnPCapabilities' }
-        Restart-NetAdapter -Name $Adapter -Confirm:$false -ErrorAction SilentlyContinue
-        for ($i = 0; $i -lt 40; $i++) { Start-Sleep -Milliseconds 500; if ((Get-NetAdapter -Name $Adapter).Status -in 'Up', 'Disconnected') { break } }
         $pm = Get-CimInstance -Namespace root\wmi -ClassName MSPower_DeviceEnable -ErrorAction SilentlyContinue | Where-Object { $_.InstanceName -like "$($a.PnPDeviceID)*" } | Select-Object -First 1
         if ($pm) { Set-CimInstance -InputObject $pm -Property @{ Enable = $true } -ErrorAction SilentlyContinue }
+        [void]$script:L3PendingRestart.Add($Adapter)
         Write-L3Log "  pm   $Adapter allow power-off = Enabled"
     }
 }
 
-# Advanced-property changes need one adapter restart (connection drops ~5-10 s).
+# Advanced-property changes start working the next time the card starts. lagk3u never restarts the card
+# itself: that cuts the connection (TeamViewer, games, downloads), and if it is interrupted halfway
+# the card can stay DISABLED = no internet. The new values are used after the next Windows restart.
 function Complete-L3Pending {
-    foreach ($a in @($script:L3PendingRestart)) {
-        Write-L3Log "  restarting adapter $a to apply (connection drops for a few seconds)..."
-        Restart-NetAdapter -Name $a -Confirm:$false -ErrorAction SilentlyContinue
-        # wait until the card is back before anything reads its state again
-        for ($i = 0; $i -lt 40; $i++) {
-            Start-Sleep -Milliseconds 500
-            $n = Get-NetAdapter -Name $a -ErrorAction SilentlyContinue
-            if ($n -and $n.Status -in 'Up', 'Disconnected' -and (Get-NetAdapterPowerManagement -Name $a -ErrorAction SilentlyContinue)) { break }
-        }
-        if ($n.Status -eq 'Up' -or $n.PhysicalMediaType -ne 'Native 802.11') { continue }
-        # Wi-Fi: give it time to reconnect
-        for ($i = 0; $i -lt 30 -and (Get-NetAdapter -Name $a).Status -ne 'Up'; $i++) { Start-Sleep -Milliseconds 500 }
-    }
+    if ($script:L3PendingRestart.Count) { Write-L3Log '  network card settings are saved: they start working after you restart Windows' }
     $script:L3PendingRestart.Clear()
+}
+
+# Is there a working connection? (TCP to three independent addresses: no DNS needed, no ping needed)
+function Test-L3Internet {
+    foreach ($ip in '1.1.1.1', '8.8.8.8', '9.9.9.9') {
+        $c = New-Object System.Net.Sockets.TcpClient
+        try { $h = $c.BeginConnect($ip, 443, $null, $null); if ($h.AsyncWaitHandle.WaitOne(2500) -and $c.Connected) { return $true } } catch {} finally { $c.Close() }
+    }
+    $false
+}
+
+# every tweak that can affect the connection
+function Test-L3NetId([string]$Id) { $Id -match '^(net|wifi|eth)\.' -or $Id -in 'usb.power', 'lat.usb' }
+
+# puts back the original value of every network tweak
+function Undo-L3Network {
+    $ids = @((Get-L3Backup).Keys | Where-Object { Test-L3NetId $_ })
+    foreach ($id in $ids) { if (Undo-L3Tweak $id) { Write-L3Log "  reverted $id" } }
+    Complete-L3Pending
+    $ids
 }
 
 # --- TCP global settings (netsh int tcp set global ...)
@@ -438,7 +447,7 @@ function Get-L3WlanAuto {
     param([string]$Adapter)
     $line = netsh wlan show settings | Where-Object { $_ -match [regex]::Escape("""$Adapter""") -or $_ -match "\s$([regex]::Escape($Adapter))$" } | Select-Object -First 1
     if (-not $line) { return $null }
-    -not ($line -match 'disabled|απενεργοπ')
+    -not ($line -match 'disabled|\u03b1\u03c0\u03b5\u03bd\u03b5\u03c1\u03b3\u03bf\u03c0')
 }
 
 function Set-L3WlanAuto {
@@ -502,7 +511,8 @@ function Undo-L3Tweak {
             'Adv'  {
                 Set-NetAdapterAdvancedProperty -Name $e.Path -RegistryKeyword $e.Name -RegistryValue "$($e.Value)" -NoRestart -ErrorAction SilentlyContinue
                 [void]$script:L3PendingRestart.Add($e.Path)
-                Write-L3Log "  undo adv  $($e.Path) $($e.Name) = $($e.Value)"
+                if ((Get-L3AdvValue $e.Path $e.Name) -eq "$($e.Value)") { Write-L3Log "  undo adv  $($e.Path) $($e.Name) = $($e.Value)" }
+                else { Write-L3Log "  FAIL undo adv $($e.Path) $($e.Name): the card is missing or renamed. Original value: $($e.Value)" }
             }
             'AdPM' { }
             'Nv'   {
@@ -547,7 +557,7 @@ function Undo-L3Tweak {
 # IsOn (reads the REAL current state), TurnOff (param $Id), Defaults (Windows defaults).
 function Register-L3Tweak {
     param([hashtable]$Definition)
-    foreach ($k in 'Warning', 'Section', 'Level', 'Defaults', 'Apply', 'TurnOff', 'Options', 'GetChoice', 'SetChoice', 'DefaultIsTarget', 'WarnShort', 'AfterUndo', 'Skip') {
+    foreach ($k in 'Warning', 'Section', 'Level', 'Defaults', 'Apply', 'TurnOff', 'Options', 'GetChoice', 'SetChoice', 'DefaultIsTarget', 'WarnShort', 'AfterUndo', 'Skip', 'Retired') {
         if (-not $Definition.Contains($k)) { $Definition[$k] = $null }
     }
     if (-not $Definition.Contains('Type')) { $Definition.Type = 'Toggle' }
@@ -557,26 +567,83 @@ function Register-L3Tweak {
 # ---------------------------------------------------------------- safety: tweaks that must not run on this PC
 # A tweak can have  Skip = { 'reason' }  : when it returns text, the tweak is never applied here
 # (switch, presets, OPTIMIZE, GUARD), does not count in the score, and its card shows the reason.
-function Get-L3SkipReason($Tweak) {
+# A reason that starts with '~' = "does nothing on this hardware": skipped, but an old backup is kept.
+# Retired = 'reason' : taken out of lagk3u (hidden everywhere); where it was applied it is undone.
+function Get-L3SkipRaw($Tweak) {
+    if ($Tweak.Retired) { return [string]$Tweak.Retired }
     if (-not $Tweak.Skip) { return $null }
     try { $r = & $Tweak.Skip; if ($r) { return [string]$r } } catch {}
     $null
+}
+function Get-L3SkipReason($Tweak) {
+    $r = Get-L3SkipRaw $Tweak
+    if ($r) { $r.TrimStart('~') } else { $null }
 }
 
 # the one place every apply goes through
 function Invoke-L3Apply($Tweak) {
     $why = Get-L3SkipReason $Tweak
     if ($why) { Write-L3Log "  skipped on this PC: $why"; return $false }
+    # internet works now? then the guard checks after the next restart that it still does
+    if ((Test-L3NetId $Tweak.Id) -and -not (Get-L3Setting 'NetCheck' $null) -and (Test-L3Internet)) { Set-L3Setting 'NetCheck' (Get-L3BootTime).ToString('o') }
     & $Tweak.Apply $Tweak.Id
     $true
+}
+
+function Get-L3BootTime { (Get-CimInstance Win32_OperatingSystem).LastBootUpTime }
+
+# Safety net: the internet worked before the network tweaks. If it does not come back after the
+# restart, every network tweak is undone by itself. Returns $true when it had to undo them.
+function Invoke-L3NetCheck([int]$Seconds = 90) {
+    $was = Get-L3Setting 'NetCheck' $null
+    if (-not $was) { return $false }
+    if ($was -isnot [datetime]) { $was = [datetime]::Parse([string]$was, $null, 'RoundtripKind') }
+    if ([math]::Abs(((Get-L3BootTime) - $was.ToLocalTime()).TotalSeconds) -lt 60) { return $false }   # not restarted yet
+    $end = (Get-Date).AddSeconds($Seconds)
+    do {
+        if (Test-L3Internet) { Set-L3Setting 'NetCheck' ''; Write-L3Log 'internet check after restart: OK'; return $false }
+        Start-Sleep -Seconds 5
+    } while ((Get-Date) -lt $end)
+    Write-L3Log '> no internet after the restart: undoing every network tweak'
+    [void](Undo-L3Network)
+    Set-L3Setting 'NetCheck' ''
+    $true
+}
+
+# single values that older lagk3u versions set and that are not good: put only these back
+$script:L3BadValues = @(
+    @{ Id = 'net.tcp'; Kind = 'Tcp'; Name = 'initialrto' }              # slower retry than the Windows default
+    @{ Id = 'net.tcp'; Kind = 'Tcp'; Name = 'maxsynretransmissions' }   # gave up on slow connections too early
+    @{ Id = 'laptop.dc'; Kind = 'Pow'; Name = 'ee12f906-d277-404b-b6da-e5fa1a576df5' }   # PCIe link sleep: can drop Wi-Fi cards
+)
+function Repair-L3BadValues {
+    $done = @()
+    foreach ($b in $script:L3BadValues) {
+        $store = Get-L3Backup
+        if (-not $store.ContainsKey($b.Id)) { continue }
+        $e = @($store[$b.Id] | Where-Object { $_.Kind -eq $b.Kind -and $_.Name -eq $b.Name })[0]
+        if (-not $e) { continue }
+        # move the entry to its own id and undo just that
+        $rest = New-Object System.Collections.ArrayList
+        foreach ($x in $store[$b.Id]) { if ($x -ne $e) { [void]$rest.Add($x) } }
+        if ($rest.Count) { $store[$b.Id] = $rest } else { $store.Remove($b.Id) }
+        $one = New-Object System.Collections.ArrayList; [void]$one.Add($e)
+        $store['fix.old'] = $one
+        Save-L3Backup $store
+        [void](Undo-L3Tweak 'fix.old')
+        $done += $b.Id
+    }
+    $done | Select-Object -Unique
 }
 
 # Tweaks found unsafe on this PC after they were applied (older lagk3u versions): put the originals back.
 function Repair-L3Unsafe {
     $fixed = @()
-    foreach ($t in @($script:L3Tweaks | Where-Object { $_.Type -eq 'Tweak' -and $_.Skip })) {
-        $why = Get-L3SkipReason $t
-        if (-not $why -or -not (Test-L3HasBackup $t.Id)) { continue }
+    foreach ($id in @(Repair-L3BadValues)) { $t = $script:L3Tweaks | Where-Object Id -eq $id | Select-Object -First 1; if ($t) { $fixed += $t.Name } }
+    foreach ($t in @($script:L3Tweaks | Where-Object { $_.Type -eq 'Tweak' -and ($_.Skip -or $_.Retired) })) {
+        if (-not (Test-L3HasBackup $t.Id)) { continue }
+        $why = Get-L3SkipRaw $t
+        if (-not $why -or $why.StartsWith('~')) { continue }
         Write-L3Log "> '$($t.Name)' is not safe on this PC ($why) - restoring the original settings"
         try { [void](Undo-L3Tweak $t.Id); if ($t.AfterUndo) { & $t.AfterUndo }; $fixed += $t.Name } catch { Write-L3Log "  ERROR: $($_.Exception.Message)" }
     }

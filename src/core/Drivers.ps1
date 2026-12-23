@@ -33,6 +33,7 @@ function Find-L3DriverUpdates {
                     Id = $u.Identity.UpdateID; Title = $u.Title; Class = $u.DriverClass
                     Date = $(if ($u.DriverVerDate) { ([datetime]$u.DriverVerDate).ToString('yyyy-MM-dd') } else { '' })
                     Firmware = ($u.DriverClass -match 'Firmware' -or $u.Title -match 'Firmware|BIOS')
+                    Network = ($u.DriverClass -match '^Net' -or $u.Title -match 'Ethernet|Wireless|Wi-?Fi|WLAN|LAN\b|Network')
                     SizeMB = [math]::Round($u.MaxDownloadSize / 1MB, 0)
                 }
             })

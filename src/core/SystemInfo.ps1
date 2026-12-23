@@ -117,6 +117,10 @@ function Get-L3Checks {
     $r = New-Object System.Collections.ArrayList
     $add = { param($st, $t, $d) [void]$r.Add([pscustomobject]@{ Status = $st; Title = $t; Detail = $d }) }
 
+    # Windows itself found and switched off broken memory (Task-Handler 1001). Nothing in software can fix that.
+    $badRam = Get-WinEvent -FilterHashtable @{ LogName = 'System'; ProviderName = 'Microsoft-Windows-Memory-Diagnostic-Task-Handler'; Id = 1001; StartTime = (Get-Date).AddDays(-30) } -MaxEvents 1 -ErrorAction SilentlyContinue
+    if ($badRam) { & $add 'warn' 'FAULTY RAM: Windows found broken memory' 'Broken RAM makes browsers, games and Windows crash at random. No setting can fix it: test the RAM sticks one by one (MemTest86) and replace the bad one.' }
+
     if ($Specs.RamModules -eq 1 -or $Specs.RamChannels -lt 2) {
         & $add 'warn' 'RAM runs in SINGLE channel' 'One RAM stick (or both on one channel) halves memory bandwidth: up to 20-30% fewer FPS in CPU-heavy games. Add a matching second stick.'
     } else { & $add 'ok' 'RAM in dual channel' "$($Specs.RamModules) modules on separate channels." }
