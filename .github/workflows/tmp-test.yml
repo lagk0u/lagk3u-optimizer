@@ -1,0 +1,54 @@
+name: tmp-windows-test
+on: { push: { branches: [tmp-windows-test] } }
+permissions: { contents: read }
+jobs:
+  t:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    defaults: { run: { shell: powershell } }
+    steps:
+      - uses: actions/checkout@v4
+      - name: release script
+        run: |
+          $ErrorActionPreference = 'Stop'
+          "PS $($PSVersionTable.PSVersion)"
+          git config --global user.name t; git config --global user.email t@t; git config --global core.autocrlf false
+          $w = "$env:RUNNER_TEMP\w"; New-Item -ItemType Directory $w | Out-Null
+          New-Item -ItemType Directory "$w\bin" | Out-Null
+          # fake gh: only records its arguments, nothing real is published
+          "@echo off`r`necho %*>>`"$w\gh.log`"`r`nexit /b 0" | Set-Content "$w\bin\gh.cmd" -Encoding ASCII
+          $env:PATH = "$w\bin;$env:PATH"
+          git checkout -q -B main
+          git clone -q --bare . "$w\remote.git"
+          git clone -q "$w\remote.git" "$w\a"; git clone -q "$w\remote.git" "$w\b"
+          function Rel($d) { $global:LASTEXITCODE = 0; powershell -NoProfile -ExecutionPolicy Bypass -File "$d\dev\Make-Release.ps1" -Publish -Notes 'x "q" y' | Out-Host; $script:rc = $LASTEXITCODE }
+          function Calls { if (Test-Path "$w\gh.log") { @(Get-Content "$w\gh.log").Count } else { 0 } }
+          function Check($n, $ok) { if ($ok) { "PASS $n" } else { "FAIL $n"; $script:bad = 1 } }
+          $ErrorActionPreference = 'Continue'
+          Add-Content "$w\a\LICENSE" 'a1'; Rel "$w\a"
+          Check 'normal publish' ($rc -eq 0 -and (Calls) -eq 1)
+          Get-Content "$w\gh.log"
+          Rel "$w\b"
+          $h1 = git -C "$w\b" rev-parse HEAD; $h2 = git -C "$w\remote.git" rev-parse main
+          Check 'old copy updates itself, nothing to commit' ($rc -eq 0 -and (Calls) -eq 2 -and $h1 -eq $h2)
+          Add-Content "$w\a\LICENSE" 'a2'; Rel "$w\a"
+          Add-Content "$w\b\LICENSE" 'b2'; git -C "$w\b" commit -qam diverged; Rel "$w\b"
+          Check 'diverged copy stops, no release' ($rc -ne 0 -and (Calls) -eq 3)
+          "#!/bin/sh`nexit 1" | Set-Content "$w\remote.git\hooks\pre-receive" -Encoding ASCII
+          Add-Content "$w\a\LICENSE" 'a3'; Rel "$w\a"
+          Check 'rejected push stops, no release' ($rc -ne 0 -and (Calls) -eq 3)
+          if ($bad) { exit 1 } else { exit 0 }
+      - name: installer
+        if: always()
+        run: |
+          irm https://raw.githubusercontent.com/lagk0u/lagk3u-optimizer/main/install.ps1 | iex
+          Start-Sleep 45
+          $d = "$env:LOCALAPPDATA\lagk3u-optimizer"
+          "files: $((Get-ChildItem $d -Recurse -File).Count)"
+          $p = Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -like '*src\lagk3u.ps1*' }
+          "app running: $([bool]$p)"
+          $p | ForEach-Object { $g = Get-Process -Id $_.ProcessId; "window: '$($g.MainWindowTitle)' handle $($g.MainWindowHandle) mem $([int]($g.WorkingSet64/1MB))MB" }
+          Get-ChildItem C:\ProgramData\lagk3u -Recurse -File -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName; if ($_.Extension -in '.log','.txt') { Get-Content $_.FullName -Tail 20 } }
+          if (-not $p) { exit 1 }
+          $p | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
+          exit 0
