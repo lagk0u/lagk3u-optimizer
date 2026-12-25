@@ -8,7 +8,7 @@ param(
     [switch]$Guard              # run headless: re-apply tweaks Windows/apps undid, then exit (scheduled task)
 )
 
-$script:Version = '1.2.4'
+$script:Version = '1.2.5'
 
 $Root = Split-Path -Parent $MyInvocation.MyCommand.Path
 . (Join-Path $Root 'core\Engine.ps1')          # also loads the cached native helpers
@@ -86,6 +86,7 @@ if (-not $IsAdmin -and -not $SelfTest) {
 . (Join-Path $Root 'tweaks\Latency.ps1')
 . (Join-Path $Root 'tweaks\Laptop.ps1')
 . (Join-Path $Root 'tweaks\Mouse.ps1')
+. (Join-Path $Root 'tweaks\Taskbar.ps1')
 . (Join-Path $Root 'core\NvApi.ps1')
 . (Join-Path $Root 'tweaks\Nvidia.ps1')
 . (Join-Path $Root 'tweaks\Privacy.ps1')
@@ -321,6 +322,7 @@ $Pages = [ordered]@{
     network   = @('NETWORK',     'Wi-Fi + Ethernet tweaks like TCP Optimizer. Only real, measurable settings.')
     nvidia    = @('NVIDIA',      'NVIDIA Control Panel > Manage 3D settings > Global settings, set through the official driver API.')
     mouse     = @('MOUSE',       'Raw 1:1 aim, no accessibility popups in game, USB input devices always awake.')
+    taskbar   = @('TASKBAR',     'Only what you use on the taskbar. Every switch can be reversed, and no preset changes the first three.')
     privacy   = @('PRIVACY',     'Telemetry, ads, Copilot/Recall, web search, activity history. Documented Windows policies only.')
     services  = @('SERVICES',    'Background services almost nobody needs. Core Windows services are never touched.')
     startup   = @('STARTUP',     'Programs that start with Windows. Same switch as Task Manager > Startup apps: nothing is deleted, flip it back any time.')
@@ -331,10 +333,10 @@ $Pages = [ordered]@{
 }
 # menu: Segoe MDL2 Assets glyph + a label in normal case
 $NavLabel = @{ home = 'Home'; system = 'System'; presets = 'Presets'; dashboard = 'Dashboard'; toggles = 'Toggles'; gaming = 'Gaming'; latency = 'Latency'
-               laptop = 'Laptop'; network = 'Network'; nvidia = 'NVIDIA'; mouse = 'Mouse'; privacy = 'Privacy'; services = 'Services'; startup = 'Startup'
+               laptop = 'Laptop'; network = 'Network'; nvidia = 'NVIDIA'; mouse = 'Mouse'; taskbar = 'Taskbar'; privacy = 'Privacy'; services = 'Services'; startup = 'Startup'
                debloat = 'Debloat'; clean = 'Deep clean'; repair = 'Repair'; updates = 'Updates' }
 $NavGlyph = @{ home = 0xE80F; system = 0xE770; presets = 0xEA37; dashboard = 0xE9D9; toggles = 0xE8AB; gaming = 0xE7FC; latency = 0xE916
-               laptop = 0xE7F8; network = 0xE968; nvidia = 0xE9F5; mouse = 0xE962; privacy = 0xE72E; services = 0xE713; startup = 0xE7E8
+               laptop = 0xE7F8; network = 0xE968; nvidia = 0xE9F5; mouse = 0xE962; taskbar = 0xE90E; privacy = 0xE72E; services = 0xE713; startup = 0xE7E8
                debloat = 0xE74D; clean = 0xEA99; repair = 0xE90F; updates = 0xE895 }
 function Build-L3Nav {
     $Nav.Children.Clear()
@@ -387,6 +389,7 @@ function Show-L3Page([string]$key) {
         'presets'   { Build-Presets }
         'laptop'    { Build-Laptop }
         'nvidia'    { Build-Nvidia }
+        'taskbar'   { Build-TweakList 'taskbar'; Add-L3Tweaks ($script:L3Tweaks | Where-Object Id -eq 'priv.widgets') }
         'privacy'   { Build-TweakList 'privacy' }
         'services'  { Build-TweakList 'services' }
         'debloat'   { Build-Debloat }
@@ -1670,6 +1673,7 @@ function Build-Debloat {
         $b.Margin = '0,10,0,0'; $b.HorizontalAlignment = 'Left'; $b.IsEnabled = $IsAdmin
         [void]$Page.Children.Add($b)
     }
+    Build-L3MsApps
     $removed = @(Get-L3Removed)
     if ($removed.Count) {
         Add-L3Section '## REMOVED EARLIER' 'Want one back? REINSTALL opens its Microsoft Store page.' $C.Green
@@ -1681,6 +1685,38 @@ function Build-Debloat {
             [void]$row.Children.Add((New-L3Text "$($r.Label)  -  removed $($r.Date)" $C.Gray 12))
             [void]$Page.Children.Add($row)
         }
+    }
+}
+
+# Copilot, OneDrive, Edge: always shown, with REMOVE when installed and REINSTALL when not
+function Build-L3MsApps {
+    Add-L3Section '## Copilot, OneDrive, Edge' 'Remove each one separately. Nothing here is removed by the button above or by the presets.' $C.Green
+    foreach ($a in @(Get-L3MsApps)) {
+        $row = New-Object System.Windows.Controls.DockPanel; $row.Margin = '0,4,0,8'
+        if ($a.Installed) {
+            $b = New-L3Button 'REMOVE' {
+                param($s, $e)
+                $it = $s.Tag
+                $msg = (T "Remove this app?") + "`n`n - $($it.Label)`n`n" + (T $it.Desc)
+                if ([System.Windows.MessageBox]::Show($msg, 'lagk3u optimizer', 'YesNo', 'Question', 'No') -ne 'Yes') { return }
+                $why = Remove-L3MsApp $it
+                if ($why) { [System.Windows.MessageBox]::Show("$($it.Label): " + (T $why), 'lagk3u optimizer', 'OK', 'Warning') | Out-Null }
+                Show-L3Page 'debloat'
+            }
+            $b.Tag = $a; $b.IsEnabled = $IsAdmin
+        } else {
+            $b = New-L3Button 'REINSTALL' { param($s, $e) Start-Process $s.Tag }
+            $b.Tag = if ($a.Family -like 'https://*') { $a.Family } else { "ms-windows-store://pdp/?PFN=$($a.Family)" }
+        }
+        $b.Padding = '8,1'; $b.Margin = '0,0,14,0'; $b.MinWidth = 110; $b.VerticalAlignment = 'Center'
+        [void]$row.Children.Add($b)
+        $txt = New-Object System.Windows.Controls.StackPanel
+        $head = New-L3Text $a.Label $C.Text 13 'Bold'
+        $head.Text = "$($a.Label)   -   " + (T $(if ($a.Installed) { 'installed' } else { 'not on this PC' }))
+        [void]$txt.Children.Add($head)
+        [void]$txt.Children.Add((New-L3Text $a.Desc $C.Gray 12))
+        [void]$row.Children.Add($txt)
+        [void]$Page.Children.Add($row)
     }
 }
 

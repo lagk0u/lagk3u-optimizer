@@ -5,7 +5,7 @@ param([string[]]$Only, [string[]]$Skip = @('gaming.gamebarapp'))   # app removal
 
 $Root = Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) 'src'
 . "$Root\core\Engine.ps1"
-foreach ($f in 'Toggles', 'Network', 'Gaming', 'Latency', 'Laptop', 'Mouse') { . "$Root\tweaks\$f.ps1" }
+foreach ($f in 'Toggles', 'Network', 'Gaming', 'Latency', 'Laptop', 'Mouse', 'Taskbar') { . "$Root\tweaks\$f.ps1" }
 . "$Root\core\NvApi.ps1"; . "$Root\tweaks\Nvidia.ps1"
 . "$Root\tweaks\Privacy.ps1"; . "$Root\tweaks\Services.ps1"; . "$Root\tweaks\Updates.ps1"
 $script:L3OnLog = $null

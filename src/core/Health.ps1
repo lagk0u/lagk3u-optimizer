@@ -5,7 +5,7 @@
 # loads the engine + every tweak definition into this (background) runspace
 function Import-L3AllTweaks([string]$Root) {
     . (Join-Path $Root 'core\Engine.ps1')
-    foreach ($f in 'Toggles', 'Network', 'Gaming', 'Latency', 'Laptop', 'Mouse') { . (Join-Path $Root "tweaks\$f.ps1") }
+    foreach ($f in 'Toggles', 'Network', 'Gaming', 'Latency', 'Laptop', 'Mouse', 'Taskbar') { . (Join-Path $Root "tweaks\$f.ps1") }
     . (Join-Path $Root 'core\NvApi.ps1'); . (Join-Path $Root 'tweaks\Nvidia.ps1')
     foreach ($f in 'Privacy', 'Services', 'Updates') { . (Join-Path $Root "tweaks\$f.ps1") }
     . (Join-Path $Root 'core\SystemInfo.ps1')

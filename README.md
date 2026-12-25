@@ -51,7 +51,7 @@ Each card says what it does, the trade-off (in amber) and exactly which settings
 
 ## What's inside
 - **Presets**: SAFE (no side effects), GAMING (lower latency), EXTREME (aggressive, with warnings).
-- Gaming, latency, laptop, mouse, NVIDIA 3D settings, Wi-Fi / Ethernet, privacy, services, debloat, deep clean, repair, Windows Update, startup apps.
+- Gaming, latency, laptop, mouse, NVIDIA 3D settings, Wi-Fi / Ethernet, privacy, services, debloat, deep clean, repair, Windows Update, startup apps, taskbar.
 - Before / after benchmark with a Task Manager screenshot, live temperatures, driver update check, HTML report.
 - **GUARD**: re-applies your tweaks if a Windows update undoes them.
 - **Auto-update** from this page, SHA-256 checked, always asks first.
