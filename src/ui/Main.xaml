@@ -154,7 +154,7 @@
 
       <!-- header -->
       <Border x:Name="Header" Grid.Row="0" Background="Transparent">
-        <DockPanel Margin="22,0,14,0" LastChildFill="False">
+        <DockPanel Margin="22,0,14,0" LastChildFill="True">
           <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
             <Image x:Name="Logo" Width="34" Height="34" Margin="0,0,12,0" RenderOptions.BitmapScalingMode="HighQuality"/>
             <TextBlock Text="lagk3u" Foreground="#F5F5F7" FontSize="21" FontFamily="Segoe UI Semibold" VerticalAlignment="Center"/>
@@ -172,6 +172,17 @@
             <Button x:Name="BtnMin" Style="{StaticResource TitleBtn}" Content="&#x2013;" Width="38"/>
             <Button x:Name="BtnClose" Style="{StaticResource TitleBtn}" Content="&#x2715;" Width="38"/>
           </StackPanel>
+          <!-- search: finds tweaks, repairs and tabs (Ctrl+F, Esc clears) -->
+          <Border Background="#1F1F23" CornerRadius="10" VerticalAlignment="Center" MaxWidth="230" Height="32" Margin="14,0,8,0">
+            <Grid>
+              <TextBlock Text="&#xE721;" FontFamily="Segoe MDL2 Assets" FontSize="13" Foreground="#8A8A93" Margin="12,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False"/>
+              <TextBlock x:Name="SearchHint" Text="Search tweaks" FontSize="13" Foreground="#8A8A93" Margin="36,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False"/>
+              <TextBox x:Name="SearchBox" Background="Transparent" BorderThickness="0" Foreground="#F5F5F7" CaretBrush="#FF5E7E" SelectionBrush="#FF5E7E"
+                       FontSize="13" Margin="33,0,30,0" VerticalContentAlignment="Center" MaxLength="60"/>
+              <Button x:Name="BtnSearchClear" Style="{StaticResource TitleBtn}" Content="&#x2715;" FontSize="10" Padding="8,4" Margin="0,0,4,0"
+                      HorizontalAlignment="Right" VerticalAlignment="Center" Visibility="Collapsed"/>
+            </Grid>
+          </Border>
         </DockPanel>
       </Border>
 

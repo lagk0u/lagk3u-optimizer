@@ -8,7 +8,7 @@ param(
     [switch]$Guard              # run headless: re-apply tweaks Windows/apps undid, then exit (scheduled task)
 )
 
-$script:Version = '1.2.6'
+$script:Version = '1.2.7'
 
 $Root = Split-Path -Parent $MyInvocation.MyCommand.Path
 . (Join-Path $Root 'core\Engine.ps1')          # also loads the cached native helpers
@@ -110,7 +110,7 @@ $BenchDir = Join-Path $script:L3Data 'bench'
 $win = [Windows.Markup.XamlReader]::Parse((Get-Content (Join-Path $Root 'ui\Main.xaml') -Raw -Encoding UTF8))
 foreach ($n in 'RootGrid', 'Rain', 'MainUI', 'MainScale', 'Header', 'Nav', 'PageTitle', 'PageSub', 'PageScroll', 'Page',
                'LogBox', 'BtnRain', 'BtnMin', 'BtnClose', 'BtnShare', 'BtnMode', 'BtnLang', 'SideCol', 'LogRow', 'VersionText', 'AdminBadge',
-               'Intro', 'IntroGlow', 'GlowScale', 'IntroIcon', 'IntroIconMove', 'IconScale', 'IconMove', 'IntroWord', 'WordScale',
+               'SearchBox', 'SearchHint', 'BtnSearchClear', 'Intro', 'IntroGlow', 'GlowScale', 'IntroIcon', 'IntroIconMove', 'IconScale', 'IconMove', 'IntroWord', 'WordScale',
                'IntroText', 'IntroFlash') {
     Set-Variable -Name $n -Value $win.FindName($n) -Scope Script
 }
@@ -359,6 +359,7 @@ Build-L3Nav
 function Update-L3HeaderText {
     $BtnLang.Content = if ($script:Lang -eq 'el') { 'ENGLISH' } else { $script:L3LangLabel }
     $BtnShare.Content = Format-L3Caps (T 'SHARE (zip for a friend)')
+    $SearchHint.Text = T 'Search tweaks'
     $BtnRain.Content = if ($rainTimer.IsEnabled) { T 'RAIN: ON' } else { T 'RAIN: OFF' }
     $BtnMode.Content = if ($script:Mode -eq 'easy') { Format-L3Caps (T 'ADVANCED  >') } else { Format-L3Caps (T '<  EASY MODE') }
 }
@@ -375,8 +376,9 @@ function Show-L3Page([string]$key) {
         else                 { $b.Background = $C.Clear; $b.Foreground = $C.Text }
     }
     $script:CurrentPage = $key
-    $PageTitle.Text = (T $NavLabel[$key])
-    $PageSub.Text = (T $Pages[$key][1])
+    if ($key -ne 'search') { $script:PageBeforeSearch = $key; Clear-L3SearchBox }
+    $PageTitle.Text = if ($key -eq 'search') { T 'Search' } else { T $NavLabel[$key] }
+    $PageSub.Text = if ($key -eq 'search') { '' } else { T $Pages[$key][1] }
     $Page.Children.Clear()
     $script:PendingCards = @{}
     $script:PageToken = [guid]::NewGuid().ToString()
@@ -400,6 +402,7 @@ function Show-L3Page([string]$key) {
         'mouse'     { Build-TweakList 'mouse'; Add-L3Section '## CUSTOM ACCELERATION CURVES' 'Raw Accel (free, open source, signed driver) gives custom sensitivity curves like a pro setup. lagk3u does not modify drivers: get it from the official page.' $C.Green; [void]$Page.Children.Add((New-L3Button '[ OPEN RAW ACCEL (official GitHub) ]' { Start-Process $script:RawAccelUrl })) }
         'latency'   { Build-TweakList 'latency' }
         'system'    { Build-System }
+        'search'    { Build-Search }
         default {
             $PageSub.Text = 'Module under construction.'
             [void]$Page.Children.Add((New-L3Text '[ BUILDING... ]  this module is next on the list.' $C.Dim 14))
@@ -1583,6 +1586,90 @@ function Build-Clean {
     [void]$Page.Children.Add($n)
 }
 
+# ------------------------------------------------------------------ search
+# Finds tweaks, repairs and tabs in English and in Greek, whatever the app language is.
+# Capitals and accents do not matter; with several words, all of them must match.
+function ConvertTo-L3SearchKey([string]$s) {
+    if (-not $s) { return '' }
+    $d = $s.Normalize([Text.NormalizationForm]::FormD) -replace '[\p{Mn}\p{Pd}]', ''      # accents and hyphens: "wifi" also finds "Wi-Fi"
+    $d.ToLowerInvariant().Replace([char]0x03C2, [char]0x03C3)      # final sigma = sigma
+}
+function Get-L3SearchText([string]$s) {
+    if (-not $s) { return '' }
+    $el = if ($script:L3Dict.ContainsKey($s)) { $script:L3Dict[$s] } else { '' }
+    ConvertTo-L3SearchKey "$s $el"
+}
+function Get-L3SearchScore([string]$Name, [string]$More, [string[]]$Words) {
+    # 2 = every word is in the name, 1 = found with the description, 0 = no match
+    $inName = $true
+    foreach ($w in $Words) {
+        if ($Name.Contains($w)) { continue }
+        $inName = $false
+        if (-not $More.Contains($w)) { return 0 }
+    }
+    if ($inName) { 2 } else { 1 }
+}
+function Find-L3Search([string]$Query) {
+    $words = @((ConvertTo-L3SearchKey $Query) -split '\s+' | Where-Object { $_ })
+    if (-not $words.Count) { return @{ Pages = @(); Tweaks = @(); Repairs = @() } }
+    $noAdapter = @(foreach ($a in 'wifi', 'ethernet') { if (-not (Get-L3Adapter $a)) { $a } })
+    $pagesHit = @($Pages.Keys | Where-Object { (Get-L3SearchScore (Get-L3SearchText $NavLabel[$_]) '' $words) -eq 2 })
+    $scored = foreach ($t in $script:L3Tweaks) {
+        if ($t.Retired -or ($t.Category -eq 'network' -and $t.Section -in $noAdapter)) { continue }
+        $more = (Get-L3SearchText $t.Desc) + ' ' + (Get-L3SearchText $NavLabel[$t.Category]) + ' ' + (ConvertTo-L3SearchKey ($t.Changes -join ' '))
+        $s = Get-L3SearchScore (Get-L3SearchText $t.Name) $more $words
+        if ($s) { [pscustomobject]@{ Score = $s; T = $t } }
+    }
+    $tweaks = @($scored | Where-Object Score -eq 2 | ForEach-Object T) + @($scored | Where-Object Score -eq 1 | ForEach-Object T)
+    $repairs = @($script:L3Repairs | Where-Object { Get-L3SearchScore (Get-L3SearchText $_.Name) (Get-L3SearchText $_.Desc) $words })
+    @{ Pages = $pagesHit; Tweaks = $tweaks; Repairs = $repairs }
+}
+function Build-Search {
+    $q = $SearchBox.Text.Trim()
+    $r = Find-L3Search $q
+    $n = $r.Pages.Count + $r.Tweaks.Count + $r.Repairs.Count
+    if (-not $n) {
+        $PageSub.Text = (T 'Nothing found for') + " `"$q`""
+        [void]$Page.Children.Add((New-L3Text 'Try one word, for example: mouse, wifi, telemetry.' $C.Gray 13))
+        return
+    }
+    $PageSub.Text = "$n " + (T 'result(s) for') + " `"$q`""
+    if ($r.Pages.Count -or $r.Repairs.Count) {
+        $wp = New-Object System.Windows.Controls.WrapPanel; $wp.Margin = '0,0,0,8'
+        $go = { param($s, $e) Show-L3Page $s.Tag }
+        foreach ($k in $r.Pages) { $b = New-L3Button '' $go; $b.Content = (T 'Open') + ': ' + (T $NavLabel[$k]); $b.Tag = $k; [void]$wp.Children.Add($b) }
+        foreach ($rp in $r.Repairs) {
+            $b = New-L3Button '' $go; $b.Content = (T $NavLabel['repair']) + ': ' + (T $rp.Name); $b.Tag = 'repair'
+            $b.Background = $C.Line; $b.BorderBrush = $C.Line; [void]$wp.Children.Add($b)
+        }
+        [void]$Page.Children.Add($wp)
+    }
+    Add-L3Tweaks $r.Tweaks
+}
+function Clear-L3SearchBox {      # empty the box without opening a page
+    $searchTimer.Stop()
+    if ($SearchBox.Text) { $script:SearchQuiet = $true; try { $SearchBox.Text = '' } finally { $script:SearchQuiet = $false } }
+}
+function Close-L3Search {
+    $was = $script:CurrentPage
+    Clear-L3SearchBox
+    if ($was -eq 'search') { Show-L3Page $(if ($script:PageBeforeSearch) { $script:PageBeforeSearch } else { 'home' }) }
+}
+$searchTimer = New-Object System.Windows.Threading.DispatcherTimer      # search when typing pauses, not on every key
+$searchTimer.Interval = [TimeSpan]::FromMilliseconds(250)
+$searchTimer.Add_Tick({ $searchTimer.Stop(); if ($SearchBox.Text.Trim()) { Show-L3Page 'search' } else { Close-L3Search } })
+$SearchBox.Add_TextChanged({
+    $vis = if ($SearchBox.Text) { 'Visible', 'Collapsed' } else { 'Collapsed', 'Visible' }
+    $BtnSearchClear.Visibility = $vis[0]; $SearchHint.Visibility = $vis[1]
+    if (-not $script:SearchQuiet) { $searchTimer.Stop(); $searchTimer.Start() }
+})
+$BtnSearchClear.Add_Click({ Close-L3Search; [void]$SearchBox.Focus() })
+$win.Add_PreviewKeyDown({
+    param($s, $e)
+    if ($e.Key -eq 'F' -and [System.Windows.Input.Keyboard]::Modifiers -eq 'Control') { [void]$SearchBox.Focus(); $SearchBox.SelectAll(); $e.Handled = $true }
+    elseif ($e.Key -eq 'Escape' -and $SearchBox.IsKeyboardFocused) { Close-L3Search; $e.Handled = $true }
+})
+
 # ------------------------------------------------------------------ repair page
 function Build-Repair {
     foreach ($r in $script:L3Repairs) {
@@ -1740,6 +1827,7 @@ $win.Add_Loaded({
     if ($SelfTest -and $env:L3_DEV_EASY) { $script:Mode = 'easy'; $SideCol.Width = 0; $LogRow.Height = 86; Show-L3Page 'home' }   # dev: screenshot of EASY home, setting untouched
     elseif ($StartPage -eq 'home') { Set-L3Mode ([string](Get-L3Setting 'Mode' 'easy')) } else { $script:Mode = 'advanced'; $BtnMode.Content = (T '<  EASY MODE'); Show-L3Page $StartPage }
     Update-L3HeaderText
+    if ($SelfTest -and $env:L3_DEV_SEARCH) { $SearchBox.Text = $env:L3_DEV_SEARCH }   # dev: screenshot of a search
     Write-L3Log "lagk3u optimizer v$script:Version ready. Data + backups: $script:L3Data"
 })
 

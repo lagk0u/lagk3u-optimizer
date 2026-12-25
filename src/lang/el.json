@@ -1,6 +1,12 @@
 {
  "strings": {
   "__switch_to_el": "ΕΛΛΗΝΙΚΑ",
+  "Search": "Αναζήτηση",
+  "Search tweaks": "Αναζήτηση tweaks",
+  "Nothing found for": "Δεν βρέθηκε τίποτα για",
+  "result(s) for": "αποτελέσματα για",
+  "Try one word, for example: mouse, wifi, telemetry.": "Δοκίμασε μία λέξη, π.χ. ποντίκι, wifi, telemetry.",
+  "Open": "Άνοιγμα",
   "HOME": "ΑΡΧΙΚΗ",
   "SYSTEM": "ΣΥΣΤΗΜΑ",
   "PRESETS": "PRESETS",
