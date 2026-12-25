@@ -9,6 +9,9 @@ $NV = @{
     Prerend = [uint32]0x007BA09E   # Maximum pre-rendered frames (= Low Latency Mode "On" when 1)
     TexQ    = [uint32]0x00CE2691   # Texture filtering - Quality: 20 = High performance
     Shader  = [uint32]0x00AC8497   # Shader disk cache maximum size (MB)
+    Aniso   = [uint32]0x00E73211   # Texture filtering - Anisotropic sample optimization: 1 = On
+    Trilin  = [uint32]0x002ECAF2   # Texture filtering - Trilinear optimization: 0 = On
+    VSync   = [uint32]0x00A879CF   # Vertical sync: 0x08416747 = Off
 }
 function Test-L3NvValue([uint32]$id, [uint32]$v) { try { $s = Get-L3NvSetting $id; (-not $s.IsDefault) -and $s.Value -eq $v } catch { $false } }
 
@@ -30,6 +33,28 @@ Register-L3Tweak @{
     IsOn = { Test-L3NvValue $NV.TexQ 20 }
     Apply = { param($Id) Set-L3NvSetting $Id $NV.TexQ 20 'Texture filtering quality' }
     Defaults = { Reset-L3NvSetting $NV.TexQ 'Texture filtering quality' }
+}
+
+Register-L3Tweak @{
+    Id = 'nv.filter'; Category = 'nvidia'; Type = 'Tweak'; Level = 'safe'
+    Name = 'Texture filtering optimizations: On'
+    Desc = 'Turns on the two sampling shortcuts of the driver (anisotropic sample and trilinear). A little less work for the GPU; the difference in the picture is very hard to see.'
+    Changes = @('Manage 3D settings > Texture filtering - Anisotropic sample optimization = On', 'Manage 3D settings > Texture filtering - Trilinear optimization = On')
+    IsOn = { (Test-L3NvValue $NV.Aniso 1) -and (Test-L3NvValue $NV.Trilin 0) }
+    Apply = { param($Id) Set-L3NvSetting $Id $NV.Aniso 1 'Anisotropic sample optimization'; Set-L3NvSetting $Id $NV.Trilin 0 'Trilinear optimization' }
+    Defaults = { Reset-L3NvSetting $NV.Aniso 'Anisotropic sample optimization'; Reset-L3NvSetting $NV.Trilin 'Trilinear optimization' }
+}
+
+# No Level: never part of a preset, because some people prefer a picture without tearing.
+Register-L3Tweak @{
+    Id = 'nv.vsync'; Category = 'nvidia'; Type = 'Tweak'
+    Name = 'Vertical sync: Off'
+    Desc = 'The GPU does not wait for the screen: no FPS limit from V-Sync and less input lag, also in games that turn V-Sync on by themselves.'
+    Warning = 'The picture can tear in fast scenes. If you see it, set an FPS limit in the game a little below the Hz of your screen, or turn this OFF.'
+    Changes = @('Manage 3D settings > Vertical sync = Off')
+    IsOn = { Test-L3NvValue $NV.VSync 0x08416747 }
+    Apply = { param($Id) Set-L3NvSetting $Id $NV.VSync 0x08416747 'Vertical sync' }
+    Defaults = { Reset-L3NvSetting $NV.VSync 'Vertical sync' }
 }
 
 Register-L3Tweak @{
